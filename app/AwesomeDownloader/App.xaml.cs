@@ -169,7 +169,8 @@ public partial class App : Application
         }
     }
 
-    private async Task<ContentDialogResult> ShowDialogAsync(string title, string message, string close, string? primary = null)
+    // Every main-window dialog goes through this gate: WinUI allows only one open ContentDialog per XamlRoot.
+    internal async Task<ContentDialogResult> ShowDialogAsync(string? title, string message, string close, string? primary = null)
     {
         await _mainCreated.Task;
         ShowMain();
@@ -186,7 +187,7 @@ public partial class App : Application
             var dialog = new ContentDialog
             {
                 Title = title, Content = message, CloseButtonText = close, PrimaryButtonText = primary ?? "",
-                DefaultButton = primary is null ? ContentDialogButton.Close : ContentDialogButton.Primary, XamlRoot = root.XamlRoot,
+                DefaultButton = primary is null ? ContentDialogButton.Close : ContentDialogButton.Primary, XamlRoot = root.XamlRoot, RequestedTheme = root.RequestedTheme,
             };
             return await dialog.ShowAsync();
         }

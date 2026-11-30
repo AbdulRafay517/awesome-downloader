@@ -167,17 +167,14 @@ public sealed partial class MainWindow : Window
         return failures;
     }
 
-    private async Task<bool> ConfirmAsync(string message)
-        => await ShowDialogAsync(null, message, "Cancel", "OK") == ContentDialogResult.Primary;
+    private static async Task<bool> ConfirmAsync(string message)
+        => await App.Current.ShowDialogAsync(null, message, "Cancel", "OK") == ContentDialogResult.Primary;
 
-    private async Task<ContentDialogResult> ShowDialogAsync(string? title, string message, string close, string? primary = null)
+    // Every async event handler runs through here: an exception escaping async void would end the process.
+    private async void Guard(Func<Task> work)
     {
-        var dialog = new ContentDialog
-        {
-            Title = title, Content = message, CloseButtonText = close, PrimaryButtonText = primary ?? "",
-            DefaultButton = primary is null ? ContentDialogButton.Close : ContentDialogButton.Primary, XamlRoot = Root.XamlRoot, RequestedTheme = Root.RequestedTheme, // Dialogs sit outside Root, so they would not inherit its theme.
-        };
-        return await dialog.ShowAsync();
+        try { await work(); }
+        catch (Exception e) { Notify(e.Message, true); }
     }
 
     private void SetView(string filter, string? category)
@@ -189,9 +186,9 @@ public sealed partial class MainWindow : Window
 
     private void OnSelectionChanged(object sender, SelectionChangedEventArgs e) => UpdateControls();
 
-    private async void OnRowDoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
+    private void OnRowDoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
     {
-        if ((e.OriginalSource as FrameworkElement)?.DataContext is DownloadRow row) await OpenProgress(row.Id);
+        if ((e.OriginalSource as FrameworkElement)?.DataContext is DownloadRow row) Guard(() => OpenProgress(row.Id));
     }
 
     private async Task OpenProgress(string id)
@@ -245,10 +242,10 @@ public sealed partial class MainWindow : Window
     private void OnOptions(object sender, RoutedEventArgs e) => App.Current.OpenOptions();
     private void OnScheduler(object sender, RoutedEventArgs e) => App.Current.OpenScheduler();
     private void OnIntegration(object sender, RoutedEventArgs e) => App.Current.OpenIntegration();
-    private async void OnExit(object sender, RoutedEventArgs e) => await App.Current.QuitAsync();
+    private void OnExit(object sender, RoutedEventArgs e) => Guard(App.Current.QuitAsync);
     private void OnFind(object sender, RoutedEventArgs e) => Search.Focus(FocusState.Programmatic);
-    private async void OnPauseAll(object sender, RoutedEventArgs e) => await BulkAction("pause");
-    private async void OnResumeAll(object sender, RoutedEventArgs e) => await BulkAction("resume");
+    private void OnPauseAll(object sender, RoutedEventArgs e) => Guard(() => BulkAction("pause"));
+    private void OnResumeAll(object sender, RoutedEventArgs e) => Guard(() => BulkAction("resume"));
 
     private void OnAllDownloads(object sender, RoutedEventArgs e)
     {
@@ -256,52 +253,57 @@ public sealed partial class MainWindow : Window
         SetView("all", null);
     }
 
-    private async void OnDetails(object sender, RoutedEventArgs e)
+    private void OnDetails(object sender, RoutedEventArgs e)
     {
-        if (Primary is { } d) await OpenProgress(d.Id);
+        if (Primary is { } d) Guard(() => OpenProgress(d.Id));
     }
 
-    private async void OnOpen(object sender, RoutedEventArgs e)
+    private void OnOpen(object sender, RoutedEventArgs e)
     {
-        if (Primary is { } d) await PerformAction(d, "open");
+        if (Primary is { } d) Guard(() => PerformAction(d, "open"));
     }
 
-    private async void OnReveal(object sender, RoutedEventArgs e)
+    private void OnReveal(object sender, RoutedEventArgs e)
     {
-        if (Primary is { } d) await PerformAction(d, "reveal");
+        if (Primary is { } d) Guard(() => PerformAction(d, "reveal"));
     }
 
-    private async void OnResume(object sender, RoutedEventArgs e)
+    private void OnResume(object sender, RoutedEventArgs e) => Guard(async () =>
     {
         if (Primary is { NeedsReview: true } review) { await OpenProgress(review.Id); return; }
         await Task.WhenAll(Selected.Where(Format.CanResume)
             .Select(d => PerformAction(d, Format.StatusOf(d) is "failed" or "cancelled" ? "retry" : "resume")));
-    }
+    });
 
-    private async void OnStop(object sender, RoutedEventArgs e)
-        => await Task.WhenAll(Selected.Where(Format.CanPause).Select(d => PerformAction(d, "pause")));
+    private void OnStop(object sender, RoutedEventArgs e)
+        => Guard(() => Task.WhenAll(Selected.Where(Format.CanPause).Select(d => PerformAction(d, "pause"))));
 
-    private async void OnRemove(object sender, RoutedEventArgs e)
+    private void OnRemove(object sender, RoutedEventArgs e)
     {
-        var targets = Selected.Where(d => !_pending.Contains(d.Id)).ToList();
-        if (targets.Count == 0) return;
-        // Single-row copy is renderer performAction's; the multi-row copy adapts removeCompleted's.
-        var message = targets.Count == 1
-            ? $"Delete “{targets[0].Filename ?? "this download"}” from the download list?\n\nThe downloaded file will remain on your PC."
-            : $"Delete {targets.Count} download(s) from the list?\n\nThe downloaded files will remain on your PC.";
-        if (!await ConfirmAsync(message)) return;
-        await Task.WhenAll(targets.Select(d => PerformAction(d, "remove")));
+        // The Delete accelerator is window-wide: while a text box has focus, Delete edits text, not the list.
+        if (sender is MenuFlyoutItem && FocusManager.GetFocusedElement(Root.XamlRoot) is TextBox) return;
+        Guard(async () =>
+        {
+            var targets = Selected.Where(d => !_pending.Contains(d.Id)).ToList();
+            if (targets.Count == 0) return;
+            // Single-row copy is renderer performAction's; the multi-row copy adapts removeCompleted's.
+            var message = targets.Count == 1
+                ? $"Delete “{targets[0].Filename ?? "this download"}” from the download list?\n\nThe downloaded file will remain on your PC."
+                : $"Delete {targets.Count} download(s) from the list?\n\nThe downloaded files will remain on your PC.";
+            if (!await ConfirmAsync(message)) return;
+            await Task.WhenAll(targets.Select(d => PerformAction(d, "remove")));
+        });
     }
 
-    private async void OnRemoveCompleted(object sender, RoutedEventArgs e)
+    private void OnRemoveCompleted(object sender, RoutedEventArgs e) => Guard(async () =>
     {
         var targets = All.Where(d => Format.StatusOf(d) == "completed").ToList();
         if (targets.Count == 0 || !await ConfirmAsync($"Delete {targets.Count} completed download(s) from the list?\n\nThe downloaded files will remain on your PC.")) return;
         var failures = await RunEach(targets, _ => "remove");
         if (failures.Count > 0) Notify(failures[0].Message, true);
-    }
+    });
 
-    private async void OnExport(object sender, RoutedEventArgs e)
+    private void OnExport(object sender, RoutedEventArgs e) => Guard(async () =>
     {
         try
         {
@@ -311,10 +313,10 @@ public sealed partial class MainWindow : Window
             if (result is null) return;
             await File.WriteAllTextAsync(result.Path, string.Join("\r\n", All.Select(d => d.Url)));
         }
-        catch (Exception ex) { await ShowDialogAsync("Could not export downloads", ex.Message, "OK"); }
-    }
+        catch (Exception ex) { await App.Current.ShowDialogAsync("Could not export downloads", ex.Message, "OK"); }
+    });
 
-    private async void OnImport(object sender, RoutedEventArgs e)
+    private void OnImport(object sender, RoutedEventArgs e) => Guard(async () =>
     {
         try
         {
@@ -325,15 +327,15 @@ public sealed partial class MainWindow : Window
             if (new FileInfo(result.Path).Length > MaxImportBytes) throw new InvalidOperationException("URL list must be smaller than 2 MiB.");
             var urls = (await File.ReadAllTextAsync(result.Path)).Split('\n').Select(u => u.Trim()).Where(u => u.Length > 0).ToList();
             await App.Current.Sidecar.CallAsync("add", new { urls, queueOnly = true });
-            await ShowDialogAsync($"Imported {urls.Count} downloads.", "The imported downloads are paused. Select Start Queue to begin.", "OK");
+            await App.Current.ShowDialogAsync($"Imported {urls.Count} downloads.", "The imported downloads are paused. Select Start Queue to begin.", "OK");
         }
-        catch (Exception ex) { await ShowDialogAsync("Could not import downloads", ex.Message, "OK"); }
-    }
+        catch (Exception ex) { await App.Current.ShowDialogAsync("Could not import downloads", ex.Message, "OK"); }
+    });
 
-    private async void OnAbout(object sender, RoutedEventArgs e)
+    private void OnAbout(object sender, RoutedEventArgs e) => Guard(async () =>
     {
         var version = Assembly.GetEntryAssembly()?.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0];
-        await ShowDialogAsync($"Awesome Downloader {version}",
-            "Download manager with browser integration. Original implementation inspired by IDM. Full IDM feature parity is in development.", "OK");
-    }
+        await App.Current.ShowDialogAsync("About Awesome Downloader",
+            $"Awesome Downloader {version}\n\nDownload manager with browser integration. Original implementation inspired by IDM. Full IDM feature parity is in development.", "OK");
+    });
 }
