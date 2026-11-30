@@ -8,7 +8,7 @@ public sealed record Download(
     DateTimeOffset? CreatedAt, DateTimeOffset? ScheduledAt, bool NeedsReview, bool Estimated, string? Kind,
     StreamProgress? StreamProgress, IReadOnlyList<ConnectionProgress>? ConnectionsProgress);
 
-public sealed record StreamProgress(long Completed, long Total, long? EstimatedBytes);
+public sealed record StreamProgress(long Completed, long Total, double? EstimatedBytes);
 
 public sealed record ConnectionProgress(long Start, long? End, long Downloaded, long? Total, string Status);
 

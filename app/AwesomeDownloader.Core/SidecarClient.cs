@@ -78,13 +78,16 @@ public sealed class SidecarClient : IAsyncDisposable
         using var reg = ct.Register(() => { if (_pending.TryRemove(id, out var p)) p.TrySetCanceled(ct); });
         try
         {
-            var line = JsonSerializer.SerializeToUtf8Bytes(new { id, method, @params = parameters }, Json);
+            var body = JsonSerializer.SerializeToUtf8Bytes(new { id, method, @params = parameters }, Json);
+            var line = new byte[body.Length + 1];
+            body.CopyTo(line, 0);
+            line[^1] = (byte)'\n';
             await _writeLock.WaitAsync(ct).ConfigureAwait(false);
             try
             {
-                await _to.WriteAsync(line, ct).ConfigureAwait(false);
-                await _to.WriteAsync("\n"u8.ToArray(), ct).ConfigureAwait(false);
-                await _to.FlushAsync(ct).ConfigureAwait(false);
+                // ct is deliberately not passed here: a cancelled partial write would corrupt the next request line.
+                await _to.WriteAsync(line).ConfigureAwait(false);
+                await _to.FlushAsync().ConfigureAwait(false);
             }
             finally { _writeLock.Release(); }
         }
@@ -130,7 +133,7 @@ public sealed class SidecarClient : IAsyncDisposable
             while (await reader.ReadLineAsync().ConfigureAwait(false) is { } line)
             {
                 try { Dispatch(line); }
-                catch (JsonException) { } // malformed line or payload: skip it, keep reading
+                catch (Exception e) { Trace.TraceError("SidecarClient skipped an unusable line: " + e.Message); }
             }
         }
         catch (Exception e) when (e is IOException or ObjectDisposedException) { }
@@ -153,7 +156,9 @@ public sealed class SidecarClient : IAsyncDisposable
         {
             if (!_pending.TryRemove(id, out var tcs)) return;
             if (root.TryGetProperty("error", out var err))
-                tcs.TrySetException(new SidecarException(err.TryGetProperty("message", out var m) && m.GetString() is { } text ? text : "Request failed."));
+                tcs.TrySetException(new SidecarException(
+                    err.ValueKind == JsonValueKind.Object && err.TryGetProperty("message", out var m) && m.ValueKind == JsonValueKind.String
+                        ? m.GetString()! : "Request failed."));
             else
                 tcs.TrySetResult(root.TryGetProperty("result", out var res) ? res.Clone() : JsonDocument.Parse("null").RootElement);
         }

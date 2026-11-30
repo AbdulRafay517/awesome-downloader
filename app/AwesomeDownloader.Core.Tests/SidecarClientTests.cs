@@ -26,14 +26,14 @@ public class SidecarClientTests
 
         public async Task<JsonElement> ReadRequestAsync()
         {
-            var line = await _requestReader.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(10));
+            var line = await _requestReader.ReadLineAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
             return JsonDocument.Parse(line!).RootElement.Clone();
         }
 
         public async Task SendAsync(string line)
         {
-            await _responseWriter.WriteAsync(Encoding.UTF8.GetBytes(line + "\n"));
-            await _responseWriter.FlushAsync();
+            await _responseWriter.WriteAsync(Encoding.UTF8.GetBytes(line + "\n"), TestContext.Current.CancellationToken);
+            await _responseWriter.FlushAsync(TestContext.Current.CancellationToken);
         }
 
         public Task EndAsync() => _responses.Writer.CompleteAsync().AsTask();
@@ -51,9 +51,9 @@ public class SidecarClientTests
     public async Task CallAsync_matches_responses_by_id_out_of_order()
     {
         await using var fake = new Fake();
-        var first = fake.Client.CallAsync("a");
+        var first = fake.Client.CallAsync("a", null, TestContext.Current.CancellationToken);
         var r1 = await fake.ReadRequestAsync();
-        var second = fake.Client.CallAsync("b");
+        var second = fake.Client.CallAsync("b", null, TestContext.Current.CancellationToken);
         var r2 = await fake.ReadRequestAsync();
         Assert.Equal(1, r1.GetProperty("id").GetInt32());
         Assert.Equal(2, r2.GetProperty("id").GetInt32());
@@ -62,19 +62,19 @@ public class SidecarClientTests
         await fake.SendAsync("""{"id":2,"result":"two"}""");
         await fake.SendAsync("""{"id":1,"result":"one"}""");
 
-        Assert.Equal("one", (await first.WaitAsync(Wait)).GetString());
-        Assert.Equal("two", (await second.WaitAsync(Wait)).GetString());
+        Assert.Equal("one", (await first.WaitAsync(Wait, TestContext.Current.CancellationToken)).GetString());
+        Assert.Equal("two", (await second.WaitAsync(Wait, TestContext.Current.CancellationToken)).GetString());
     }
 
     [Fact]
     public async Task CallAsync_throws_SidecarException_with_sidecar_message()
     {
         await using var fake = new Fake();
-        var call = fake.Client.CallAsync("missing");
+        var call = fake.Client.CallAsync("missing", null, TestContext.Current.CancellationToken);
         await fake.ReadRequestAsync();
         await fake.SendAsync("""{"id":1,"error":{"message":"Download not found."}}""");
 
-        var ex = await Assert.ThrowsAsync<SidecarException>(() => call.WaitAsync(Wait));
+        var ex = await Assert.ThrowsAsync<SidecarException>(() => call.WaitAsync(Wait, TestContext.Current.CancellationToken));
         Assert.Equal("Download not found.", ex.Message);
     }
 
@@ -87,7 +87,7 @@ public class SidecarClientTests
 
         await fake.SendAsync("""{"event":"change","data":{"downloads":[{"id":"a","status":"downloading","total":10,"downloaded":5,"createdAt":"2026-01-01T00:00:00.000Z","needsReview":false}],"settings":{"defaultDirectory":"C:\\d","maxConcurrent":3},"integration":{"port":null,"browsers":[]}}}""");
 
-        var snap = await got.Task.WaitAsync(Wait);
+        var snap = await got.Task.WaitAsync(Wait, TestContext.Current.CancellationToken);
         Assert.Equal(10, snap.Downloads[0].Total);
         Assert.Equal(2026, snap.Downloads[0].CreatedAt!.Value.Year);
         Assert.Equal(3, snap.Settings.MaxConcurrent);
@@ -100,18 +100,18 @@ public class SidecarClientTests
         await using var fake = new Fake();
         Assert.False(fake.Client.Ready.IsCompleted);
         await fake.SendAsync("""{"event":"ready"}""");
-        await fake.Client.Ready.WaitAsync(Wait);
+        await fake.Client.Ready.WaitAsync(Wait, TestContext.Current.CancellationToken);
     }
 
     [Fact]
     public async Task Pending_calls_fail_when_stream_ends()
     {
         await using var fake = new Fake();
-        var call = fake.Client.CallAsync("snapshot");
+        var call = fake.Client.CallAsync("snapshot", null, TestContext.Current.CancellationToken);
         await fake.ReadRequestAsync();
         await fake.EndAsync();
 
-        var ex = await Assert.ThrowsAsync<SidecarException>(() => call.WaitAsync(Wait));
+        var ex = await Assert.ThrowsAsync<SidecarException>(() => call.WaitAsync(Wait, TestContext.Current.CancellationToken));
         Assert.Equal("The download service stopped.", ex.Message);
     }
 
@@ -119,11 +119,11 @@ public class SidecarClientTests
     public async Task Invalid_line_is_ignored_and_reading_continues()
     {
         await using var fake = new Fake();
-        var call = fake.Client.CallAsync("x");
+        var call = fake.Client.CallAsync("x", null, TestContext.Current.CancellationToken);
         await fake.ReadRequestAsync();
         await fake.SendAsync("not json at all");
         await fake.SendAsync("""{"id":1,"result":7}""");
-        Assert.Equal(7, (await call.WaitAsync(Wait)).GetInt32());
+        Assert.Equal(7, (await call.WaitAsync(Wait, TestContext.Current.CancellationToken)).GetInt32());
     }
 
     [Fact]
@@ -131,11 +131,63 @@ public class SidecarClientTests
     {
         await using var fake = new Fake();
         fake.Client.OpenProgressRequested += _ => throw new InvalidOperationException("boom");
-        var call = fake.Client.CallAsync("x");
+        var call = fake.Client.CallAsync("x", null, TestContext.Current.CancellationToken);
         await fake.ReadRequestAsync();
         await fake.SendAsync("""{"event":"openProgress","data":{"id":"a"}}""");
         await fake.SendAsync("""{"id":1,"result":1}""");
-        Assert.Equal(1, (await call.WaitAsync(Wait)).GetInt32());
+        Assert.Equal(1, (await call.WaitAsync(Wait, TestContext.Current.CancellationToken)).GetInt32());
+    }
+
+    [Fact]
+    public async Task Unexpected_shapes_do_not_kill_reader()
+    {
+        await using var fake = new Fake();
+        var call = fake.Client.CallAsync("x", null, TestContext.Current.CancellationToken);
+        await fake.ReadRequestAsync();
+        await fake.SendAsync("""{"id":"1","result":1}""");
+        await fake.SendAsync("""{"id":null,"result":1}""");
+        await fake.SendAsync("""{"event":7}""");
+        await fake.SendAsync("""{"event":"openProgress","data":{}}""");
+        await fake.SendAsync("""{"event":"change"}""");
+        await fake.SendAsync("""{"id":1,"result":5}""");
+        Assert.Equal(5, (await call.WaitAsync(Wait, TestContext.Current.CancellationToken)).GetInt32());
+    }
+
+    [Fact]
+    public async Task Malformed_error_still_fails_the_call()
+    {
+        await using var fake = new Fake();
+        var call = fake.Client.CallAsync("x", null, TestContext.Current.CancellationToken);
+        await fake.ReadRequestAsync();
+        await fake.SendAsync("""{"id":1,"error":"nope"}""");
+        var ex = await Assert.ThrowsAsync<SidecarException>(() => call.WaitAsync(Wait, TestContext.Current.CancellationToken));
+        Assert.Equal("Request failed.", ex.Message);
+    }
+
+    [Fact]
+    public async Task Precancelled_call_writes_nothing_and_next_request_is_intact()
+    {
+        await using var fake = new Fake();
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => fake.Client.CallAsync("a", null, cts.Token));
+
+        var next = fake.Client.CallAsync("b", null, TestContext.Current.CancellationToken);
+        var req = await fake.ReadRequestAsync();
+        Assert.Equal("b", req.GetProperty("method").GetString());
+        await fake.SendAsync($$"""{"id":{{req.GetProperty("id").GetInt32()}},"result":1}""");
+        Assert.Equal(1, (await next.WaitAsync(Wait, TestContext.Current.CancellationToken)).GetInt32());
+    }
+
+    [Fact]
+    public async Task Change_event_accepts_fractional_estimated_bytes()
+    {
+        await using var fake = new Fake();
+        var got = new TaskCompletionSource<Snapshot>();
+        fake.Client.Changed += s => got.TrySetResult(s);
+        await fake.SendAsync("""{"event":"change","data":{"downloads":[{"id":"a","streamProgress":{"completed":1,"total":3,"estimatedBytes":1234.5}}],"settings":{},"integration":{}}}""");
+        var snap = await got.Task.WaitAsync(Wait, TestContext.Current.CancellationToken);
+        Assert.Equal(1234.5, snap.Downloads[0].StreamProgress!.EstimatedBytes);
     }
 
     private static string RepoRoot()
@@ -160,12 +212,12 @@ public class SidecarClientTests
             var exited = new TaskCompletionSource<int>();
             client.Exited += code => exited.TrySetResult(code);
 
-            await client.Ready.WaitAsync(TimeSpan.FromSeconds(20));
-            var snap = await client.CallAsync<Snapshot>("snapshot");
+            await client.Ready.WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
+            var snap = await client.CallAsync<Snapshot>("snapshot", null, TestContext.Current.CancellationToken);
             Assert.Empty(snap.Downloads);
 
             await client.ShutdownAsync(TimeSpan.FromSeconds(5));
-            Assert.Equal(0, await exited.Task.WaitAsync(Wait));
+            Assert.Equal(0, await exited.Task.WaitAsync(Wait, TestContext.Current.CancellationToken));
         }
         finally
         {
