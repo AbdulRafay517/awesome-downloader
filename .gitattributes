@@ -11,3 +11,8 @@
 vendor/*.txt -text
 *.png binary
 *.ico binary
+*.sh text eol=lf
+*.cs text eol=crlf
+*.xaml text eol=crlf
+*.csproj text eol=crlf
+*.nsi text eol=crlf

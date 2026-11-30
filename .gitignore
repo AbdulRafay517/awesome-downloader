@@ -23,3 +23,7 @@ coverage/
 test-results/
 output/
 build/browser-setup-helper.exe
+app/**/bin/
+app/**/obj/
+build/runtime/
+staging/
