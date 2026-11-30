@@ -3,8 +3,206 @@
     x:Class="AwesomeDownloader.MainWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:AwesomeDownloader"
     Title="Awesome Downloader">
-    <Grid Padding="16">
-        <TextBlock x:Name="CountText" Text="0 downloads" />
+    <Grid x:Name="Root" Background="#F0F0F0" RequestedTheme="Light">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <Grid.Resources>
+            <Style x:Key="HeaderButton" TargetType="Button">
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="BorderThickness" Value="0" />
+                <Setter Property="Padding" Value="0" />
+                <Setter Property="HorizontalAlignment" Value="Stretch" />
+                <Setter Property="HorizontalContentAlignment" Value="Left" />
+            </Style>
+        </Grid.Resources>
+
+        <MenuBar>
+            <MenuBarItem Title="Tasks">
+                <MenuFlyoutItem Text="Add new download…" Click="OnAdd">
+                    <MenuFlyoutItem.KeyboardAccelerators>
+                        <KeyboardAccelerator Modifiers="Control" Key="N" />
+                    </MenuFlyoutItem.KeyboardAccelerators>
+                </MenuFlyoutItem>
+                <MenuFlyoutItem Text="Add batch download…" Click="OnAdd" />
+                <MenuFlyoutItem Text="Add batch download from clipboard" Click="OnPaste" />
+                <MenuFlyoutSeparator />
+                <MenuFlyoutSubItem Text="Export">
+                    <MenuFlyoutItem Text="To text file…" Click="OnExport" />
+                </MenuFlyoutSubItem>
+                <MenuFlyoutSubItem Text="Import">
+                    <MenuFlyoutItem Text="From text file…" Click="OnImport" />
+                </MenuFlyoutSubItem>
+                <MenuFlyoutSeparator />
+                <MenuFlyoutItem Text="Exit" Click="OnExit" />
+            </MenuBarItem>
+            <MenuBarItem Title="File">
+                <MenuFlyoutItem Text="Download properties…" Click="OnDetails" />
+                <MenuFlyoutItem Text="Remove selected" Click="OnRemove">
+                    <MenuFlyoutItem.KeyboardAccelerators>
+                        <KeyboardAccelerator Key="Delete" />
+                    </MenuFlyoutItem.KeyboardAccelerators>
+                </MenuFlyoutItem>
+                <MenuFlyoutItem Text="Remove completed downloads" Click="OnRemoveCompleted" />
+            </MenuBarItem>
+            <MenuBarItem Title="Downloads">
+                <MenuFlyoutItem Text="Pause all" Click="OnPauseAll" />
+                <MenuFlyoutItem Text="Stop all" Click="OnPauseAll" />
+                <MenuFlyoutSeparator />
+                <MenuFlyoutItem Text="Delete all completed" Click="OnRemoveCompleted" />
+                <MenuFlyoutSeparator />
+                <MenuFlyoutItem Text="Find" Click="OnFind">
+                    <MenuFlyoutItem.KeyboardAccelerators>
+                        <KeyboardAccelerator Modifiers="Control" Key="F" />
+                    </MenuFlyoutItem.KeyboardAccelerators>
+                </MenuFlyoutItem>
+                <MenuFlyoutSeparator />
+                <MenuFlyoutItem Text="Scheduler…" Click="OnScheduler" />
+                <MenuFlyoutItem Text="Start queue" Click="OnResumeAll" />
+                <MenuFlyoutItem Text="Stop queue" Click="OnPauseAll" />
+                <MenuFlyoutItem Text="Speed limiter…" Click="OnOptions" />
+                <MenuFlyoutSeparator />
+                <MenuFlyoutItem Text="Options…" Click="OnOptions" />
+            </MenuBarItem>
+            <MenuBarItem Title="View">
+                <MenuFlyoutItem Text="All downloads" Click="OnAllDownloads" />
+            </MenuBarItem>
+            <MenuBarItem Title="Help">
+                <MenuFlyoutItem Text="Browser integration…" Click="OnIntegration" />
+                <MenuFlyoutSeparator />
+                <MenuFlyoutItem Text="About Awesome Downloader" Click="OnAbout" />
+            </MenuBarItem>
+        </MenuBar>
+
+        <!-- Standalone AppBarButtons always show their labels; a CommandBar hides them whenever it closes. -->
+        <StackPanel Grid.Row="1" Orientation="Horizontal" Padding="4,2">
+            <AppBarButton x:Name="AddButton" Label="Add URL" Icon="Add" Click="OnAdd" ToolTipService.ToolTip="Add URL (Ctrl+N)" />
+            <AppBarButton x:Name="ResumeButton" Label="Resume" Icon="Play" Click="OnResume" IsEnabled="False" />
+            <AppBarButton x:Name="StopButton" Label="Stop" Icon="Pause" Click="OnStop" IsEnabled="False" />
+            <AppBarButton x:Name="PauseAllButton" Label="Stop all" Icon="Stop" Click="OnPauseAll" IsEnabled="False" />
+            <AppBarSeparator />
+            <AppBarButton x:Name="RemoveButton" Label="Delete" Icon="Delete" Click="OnRemove" IsEnabled="False" />
+            <AppBarButton x:Name="RemoveCompletedButton" Label="Delete Completed" Icon="Clear" Click="OnRemoveCompleted" IsEnabled="False" />
+            <AppBarSeparator />
+            <AppBarButton Label="Options" Icon="Setting" Click="OnOptions" />
+            <AppBarButton Label="Scheduler" Icon="Clock" Click="OnScheduler" />
+            <AppBarButton x:Name="ResumeAllButton" Label="Start Queue" Icon="Forward" Click="OnResumeAll" IsEnabled="False" />
+            <AppBarButton x:Name="StopQueueButton" Label="Stop Queue" Icon="Stop" Click="OnPauseAll" IsEnabled="False" />
+            <AppBarSeparator />
+            <AppBarButton x:Name="IntegrationButton" Label="Browser Integration" Icon="World" Click="OnIntegration" />
+        </StackPanel>
+
+        <Grid Grid.Row="2" BorderBrush="#AAAAAA" BorderThickness="0,1,0,1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="150" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Grid Background="White" BorderBrush="#AAAAAA" BorderThickness="0,0,1,0">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <TextBlock Text="Categories" Margin="8,4" FontSize="12" Foreground="#555555" />
+                <TreeView x:Name="Tree" Grid.Row="1" SelectionMode="Single" ItemInvoked="OnTreeInvoked">
+                    <TreeView.RootNodes>
+                        <TreeViewNode x:Name="AllNode" Content="All Downloads" IsExpanded="True">
+                            <TreeViewNode.Children>
+                                <TreeViewNode Content="Compressed" />
+                                <TreeViewNode Content="Documents" />
+                                <TreeViewNode Content="Music" />
+                                <TreeViewNode Content="Programs" />
+                                <TreeViewNode Content="Video" />
+                                <TreeViewNode Content="Other" />
+                            </TreeViewNode.Children>
+                        </TreeViewNode>
+                        <TreeViewNode Content="Unfinished" />
+                        <TreeViewNode Content="Finished" />
+                        <TreeViewNode Content="Grabber projects" />
+                        <TreeViewNode Content="Queues" />
+                    </TreeView.RootNodes>
+                </TreeView>
+            </Grid>
+
+            <Grid Grid.Column="1">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <ListView x:Name="List" Background="White" SelectionMode="Extended" IsDoubleTapEnabled="True"
+                          ItemsSource="{x:Bind Rows}" SelectionChanged="OnSelectionChanged" DoubleTapped="OnRowDoubleTapped">
+                    <ListView.Header>
+                        <Grid Padding="12,2" Background="#F0F0F0" BorderBrush="#CCCCCC" BorderThickness="0,0,0,1">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" MinWidth="120" />
+                                <ColumnDefinition Width="100" />
+                                <ColumnDefinition Width="85" />
+                                <ColumnDefinition Width="75" />
+                                <ColumnDefinition Width="90" />
+                                <ColumnDefinition Width="115" />
+                            </Grid.ColumnDefinitions>
+                            <Button Style="{StaticResource HeaderButton}" Tag="filename" Content="File Name" Click="OnSort" />
+                            <Button Grid.Column="1" Style="{StaticResource HeaderButton}" Tag="total" Content="Size" Click="OnSort" />
+                            <Button Grid.Column="2" Style="{StaticResource HeaderButton}" Tag="status" Content="Status" Click="OnSort" />
+                            <TextBlock Grid.Column="3" Text="Time left" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="4" Text="Transfer rate" VerticalAlignment="Center" />
+                            <Button Grid.Column="5" Style="{StaticResource HeaderButton}" Tag="createdAt" Content="Last Try..." Click="OnSort" />
+                        </Grid>
+                    </ListView.Header>
+                    <ListView.ItemContainerStyle>
+                        <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
+                            <Setter Property="MinHeight" Value="24" />
+                            <Setter Property="Padding" Value="12,0" />
+                            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                        </Style>
+                    </ListView.ItemContainerStyle>
+                    <ListView.ItemTemplate>
+                        <DataTemplate x:DataType="local:DownloadRow">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" MinWidth="120" />
+                                    <ColumnDefinition Width="100" />
+                                    <ColumnDefinition Width="85" />
+                                    <ColumnDefinition Width="75" />
+                                    <ColumnDefinition Width="90" />
+                                    <ColumnDefinition Width="115" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="{x:Bind FileName, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind FileName, Mode=OneWay}" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Grid.Column="1" Text="{x:Bind Size, Mode=OneWay}" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Grid.Column="2" Text="{x:Bind Status, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind StatusTip, Mode=OneWay}" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Grid.Column="3" Text="{x:Bind TimeLeft, Mode=OneWay}" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Grid.Column="4" Text="{x:Bind Rate, Mode=OneWay}" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Grid.Column="5" Text="{x:Bind LastTry, Mode=OneWay}" TextTrimming="CharacterEllipsis" />
+                            </Grid>
+                        </DataTemplate>
+                    </ListView.ItemTemplate>
+                </ListView>
+                <TextBlock x:Name="EmptyState" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" Foreground="#666666" IsHitTestVisible="False">
+                    <Run x:Name="EmptyMessage" Text="No downloads to display." /><LineBreak /><Run Text="Click Add URL to start a download." />
+                </TextBlock>
+                <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="6" Padding="6,4">
+                    <TextBlock Text="Find:" VerticalAlignment="Center" />
+                    <AutoSuggestBox x:Name="Search" Width="220" PlaceholderText="File name or URL" TextChanged="OnSearchChanged" />
+                    <Button x:Name="OpenButton" Content="Open" Click="OnOpen" IsEnabled="False" />
+                    <Button x:Name="RevealButton" Content="Open folder" Click="OnReveal" IsEnabled="False" />
+                    <Button x:Name="DetailsButton" Content="Properties" Click="OnDetails" IsEnabled="False" />
+                </StackPanel>
+            </Grid>
+        </Grid>
+
+        <Grid Grid.Row="3" Padding="8,2" ColumnSpacing="16">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" MinWidth="115" />
+            </Grid.ColumnDefinitions>
+            <TextBlock x:Name="ListCount" Text="Connecting…" FontSize="12" TextTrimming="CharacterEllipsis" />
+            <TextBlock x:Name="StatusSummary" Grid.Column="1" Text="0 B/sec" FontSize="12" />
+        </Grid>
+
+        <InfoBar x:Name="Toast" Grid.Row="2" VerticalAlignment="Bottom" Margin="155,0,8,40" IsOpen="False" />
     </Grid>
 </Window>

@@ -7,7 +7,9 @@ public static class AppPaths
 {
     private static readonly Guid DownloadsFolder = new("374DE290-123F-4565-9164-39C4925E467B");
 
-    public static string DataDir { get; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".awesome-downloader");
+    // Override for smoke runs so they never touch the user's real history.
+    public static string DataDir { get; } = Environment.GetEnvironmentVariable("AWESOME_DOWNLOADER_DATA_DIR") is { Length: > 0 } dir
+        ? dir : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".awesome-downloader");
     public static string IconPath { get; } = Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.ico");
 
     public static SidecarLaunch SidecarLaunch()
