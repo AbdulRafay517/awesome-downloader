@@ -92,6 +92,21 @@ public sealed class UpdateCheckerTests : IDisposable
     }
 
     [Fact]
+    public async Task SumsNotFound_FallsBackToOlderCandidate()
+    {
+        var handler = new StubHandler(req => req.RequestUri!.ToString() switch
+        {
+            ReleasesUrl => Text(List(Release("v0.3.0"), Release("v0.2.0"))),
+            "https://dl/v0.3.0/SHA256SUMS.txt" => new HttpResponseMessage(HttpStatusCode.NotFound),
+            "https://dl/v0.2.0/SHA256SUMS.txt" => Text($"{new string('d', 64)}  {Exe}\n"),
+            _ => new HttpResponseMessage(HttpStatusCode.NotFound),
+        });
+        var checker = new UpdateChecker(new HttpClient(handler), "0.1.2");
+        var available = Assert.IsType<UpdateResult.Available>(await checker.CheckAsync(TestContext.Current.CancellationToken));
+        Assert.Equal("0.2.0", available.Update.Version);
+    }
+
+    [Fact]
     public async Task PrereleaseIgnoredForStableCurrent()
     {
         var (checker, _) = Make("0.1.2", List(Release("v0.2.0-preview.1", prerelease: true)));

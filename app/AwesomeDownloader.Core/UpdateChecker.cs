@@ -128,6 +128,7 @@ public sealed partial class UpdateChecker(HttpClient http, string currentVersion
     private async Task<string?> FetchHashAsync(Uri sums, CancellationToken ct)
     {
         using var response = await SendAsync(sums.ToString(), ct);
+        if (response.StatusCode == HttpStatusCode.NotFound) return null;
         response.EnsureSuccessStatusCode();
         foreach (var line in (await response.Content.ReadAsStringAsync(ct)).Split('\n'))
         {
