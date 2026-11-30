@@ -9,7 +9,7 @@ if ((Test-Path $node) -and ((& $node --version) -eq "v$version")) { exit 0 }
 New-Item -ItemType Directory -Force (Join-Path $root 'build') | Out-Null
 $name = "node-v$version-win-x64"
 Invoke-WebRequest "https://nodejs.org/dist/v$version/$name.zip" -OutFile $zip
-if ((Get-FileHash -Algorithm SHA256 $zip).Hash -ne $sha256.ToUpper()) { Write-Error 'node zip SHA-256 mismatch'; exit 1 }
+if ((Get-FileHash -Algorithm SHA256 $zip).Hash -ne $sha256.ToUpper()) { [Console]::Error.WriteLine('node zip SHA-256 mismatch'); exit 1 }
 Remove-Item -Recurse -Force $runtime -ErrorAction SilentlyContinue
 Expand-Archive $zip -DestinationPath (Join-Path $root 'build')
 Move-Item (Join-Path $root "build\$name") $runtime
