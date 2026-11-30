@@ -14,6 +14,8 @@ public partial class App : Application
 {
     private static readonly TimeSpan ReadyTimeout = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan ShutdownTimeout = TimeSpan.FromSeconds(5);
+    private const long MaxLogBytes = 1024 * 1024;
+    private static readonly string LogPath = Path.Combine(AppPaths.DataDir, "logs", "app.log");
 
     private readonly DispatcherQueue _ui = DispatcherQueue.GetForCurrentThread();
     private readonly SemaphoreSlim _dialogGate = new(1, 1);
@@ -40,11 +42,20 @@ public partial class App : Application
     public App()
     {
         InitializeComponent();
+        // Same rule as sidecar.log: start over once the log passes 1 MiB.
+        try { if (File.Exists(LogPath) && new FileInfo(LogPath).Length > MaxLogBytes) File.Delete(LogPath); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        // A UI-thread exception would otherwise end the process with nothing in logs\.
+        UnhandledException += (_, e) =>
+        {
+            Log("Unhandled UI exception: " + e.Message, e.Exception);
+            e.Handled = true;
+        };
         // Raised on a background thread when a second launch redirects here.
         AppInstance.GetCurrent().Activated += (_, activation) =>
         {
             var args = ActivationArgs.From(activation);
-            _ui.TryEnqueue(() => HandleActivation(args));
+            Post(() => HandleActivation(args));
         };
     }
 
@@ -206,11 +217,11 @@ public partial class App : Application
         _launch ??= AppPaths.SidecarLaunch();
         var client = SidecarClient.Start(_launch);
         Sidecar = client;
-        client.Changed += snapshot => _ui.TryEnqueue(() => SetSnapshot(snapshot));
-        client.Completed += done => _ui.TryEnqueue(() => OnCompleted(done));
-        client.OpenProgressRequested += id => _ui.TryEnqueue(() => _ = OpenProgressAsync(id));
-        client.ErrorReported += error => _ui.TryEnqueue(() => _ = ShowDialogAsync(error.Title, error.Message, "OK"));
-        client.Exited += _ => _ui.TryEnqueue(() => OnSidecarExited(client));
+        client.Changed += snapshot => Post(() => SetSnapshot(snapshot));
+        client.Completed += done => Post(() => OnCompleted(done));
+        client.OpenProgressRequested += id => Post(() => _ = OpenProgressAsync(id));
+        client.ErrorReported += error => Post(() => _ = ShowDialogAsync(error.Title, error.Message, "OK"));
+        client.Exited += _ => Post(() => OnSidecarExited(client));
         await client.Ready.WaitAsync(ReadyTimeout);
         SetSnapshot(await client.CallAsync<Snapshot>("snapshot"));
     }
@@ -218,7 +229,12 @@ public partial class App : Application
     private void SetSnapshot(Snapshot snapshot)
     {
         Snapshot = snapshot;
-        SnapshotChanged?.Invoke(this, snapshot);
+        // One failing window must not keep the others from seeing the update.
+        foreach (var handler in SnapshotChanged?.GetInvocationList().Cast<EventHandler<Snapshot>>() ?? [])
+        {
+            try { handler(this, snapshot); }
+            catch (Exception e) { Log("Snapshot subscriber failed", e); }
+        }
     }
 
     private void OnCompleted(CompletedDownload done)
@@ -230,27 +246,55 @@ public partial class App : Application
             else progress.ShowComplete();
         }
         if (settings.NotifyOnComplete) Notifications.Show("Download complete", done.Filename ?? "");
-        if (settings.RevealOnComplete && done.Path is { } path) Shell.Reveal(path, Path.GetDirectoryName(path) ?? "");
+        if (settings.RevealOnComplete && done.Path is { } path)
+        {
+            try { Shell.Reveal(path, Path.GetDirectoryName(path) ?? ""); }
+            catch (Exception e) { Log("Reveal on complete failed", e); }
+        }
     }
 
+    // async void: anything escaping here would end the process, so the whole body is contained.
     private async void OnSidecarExited(SidecarClient client)
     {
-        if (_quitting || !_started || client != Sidecar) return;
-        var choice = await ShowDialogAsync("Awesome Downloader could not continue",
-            @"The download service stopped unexpectedly. Details are in logs\sidecar.log.", "Quit", "Restart service");
-        if (choice != ContentDialogResult.Primary) { await QuitAsync(); return; }
         try
         {
-            await client.DisposeAsync();
-            await StartSidecarAsync();
-            await Sidecar.CallAsync("uiReady");
+            if (_quitting || !_started || client != Sidecar) return;
+            var choice = await ShowDialogAsync("Awesome Downloader could not continue",
+                @"The download service stopped unexpectedly. Details are in logs\sidecar.log.", "Quit", "Restart service");
+            if (choice != ContentDialogResult.Primary) { await QuitAsync(); return; }
+            try
+            {
+                await client.DisposeAsync();
+                await StartSidecarAsync();
+                await Sidecar.CallAsync("uiReady");
+            }
+            catch (Exception e)
+            {
+                _quitting = true;
+                MessageBox(IntPtr.Zero, e.Message, "Awesome Downloader could not start", MbIconError);
+                await QuitAsync();
+            }
         }
-        catch (Exception e)
+        catch (Exception e) { Log("Sidecar exit handling failed", e); }
+    }
+
+    // An exception thrown inside a DispatcherQueue callback fails fast in CoreMessagingXP without raising
+    // Application.UnhandledException, so every callback queued from a sidecar thread is contained here.
+    private void Post(Action work) => _ui.TryEnqueue(() =>
+    {
+        try { work(); }
+        catch (Exception e) { Log("UI callback failed", e); }
+    });
+
+    // logs\app.log, beside sidecar.log. Logging must never throw.
+    internal static void Log(string context, Exception? e)
+    {
+        try
         {
-            _quitting = true;
-            MessageBox(IntPtr.Zero, e.Message, "Awesome Downloader could not start", MbIconError);
-            await QuitAsync();
+            Directory.CreateDirectory(Path.GetDirectoryName(LogPath)!);
+            File.AppendAllText(LogPath, $"{DateTimeOffset.Now:O} {context}{Environment.NewLine}{e}{Environment.NewLine}");
         }
+        catch (Exception logError) when (logError is IOException or UnauthorizedAccessException) { }
     }
 
     // Every dialog in the app goes through this gate: WinUI allows only one open ContentDialog per XamlRoot.

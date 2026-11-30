@@ -237,11 +237,12 @@ public sealed partial class MainWindow : Window
     // Menu and toolbar handlers (desktop/main.cjs menu template, renderer commands).
     private const long MaxImportBytes = 2 * 1024 * 1024;
 
-    private void OnAdd(object sender, RoutedEventArgs e) => App.Current.OpenAdd();
-    private void OnPaste(object sender, RoutedEventArgs e) => App.Current.OpenAdd("paste");
-    private void OnOptions(object sender, RoutedEventArgs e) => App.Current.OpenOptions();
-    private void OnScheduler(object sender, RoutedEventArgs e) => App.Current.OpenScheduler();
-    private void OnIntegration(object sender, RoutedEventArgs e) => App.Current.OpenIntegration();
+    private void OnAdd(object sender, RoutedEventArgs e) => Open(() => App.Current.OpenAdd());
+    private void OnPaste(object sender, RoutedEventArgs e) => Open(() => App.Current.OpenAdd("paste"));
+    private void OnOptions(object sender, RoutedEventArgs e) => Open(App.Current.OpenOptions);
+    private void OnScheduler(object sender, RoutedEventArgs e) => Open(App.Current.OpenScheduler);
+    private void OnIntegration(object sender, RoutedEventArgs e) => Open(App.Current.OpenIntegration);
+    private void Open(Action open) => Guard(() => { open(); return Task.CompletedTask; });
     private void OnCheckUpdates(object sender, RoutedEventArgs e) => Guard(App.Current.CheckForUpdatesAsync);
     private void OnExit(object sender, RoutedEventArgs e) => Guard(() => App.Current.QuitAsync());
     private void OnFind(object sender, RoutedEventArgs e) => Search.Focus(FocusState.Programmatic);

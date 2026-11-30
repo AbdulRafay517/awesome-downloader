@@ -24,7 +24,7 @@ public static class Program
         }
         Application.Start(p =>
         {
-            SynchronizationContext.SetSynchronizationContext(new DispatcherQueueSynchronizationContext(DispatcherQueue.GetForCurrentThread()));
+            SynchronizationContext.SetSynchronizationContext(new GuardedSynchronizationContext(new DispatcherQueueSynchronizationContext(DispatcherQueue.GetForCurrentThread())));
             _ = new App();
         });
         return 0;
@@ -33,6 +33,20 @@ public static class Program
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool AllowSetForegroundWindow(uint processId);
+}
+
+// An exception escaping an async void method is re-thrown through Post. Inside a DispatcherQueue callback that
+// fails fast in CoreMessagingXP without raising Application.UnhandledException, so log it and keep running.
+internal sealed class GuardedSynchronizationContext(SynchronizationContext inner) : SynchronizationContext
+{
+    public override void Post(SendOrPostCallback d, object? state) => inner.Post(s =>
+    {
+        try { d(s); }
+        catch (Exception e) { App.Log("UI callback failed", e); }
+    }, state);
+
+    public override void Send(SendOrPostCallback d, object? state) => inner.Send(d, state);
+    public override SynchronizationContext CreateCopy() => this;
 }
 
 public static class ActivationArgs
