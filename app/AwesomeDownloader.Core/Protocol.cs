@@ -6,7 +6,8 @@ public sealed record Download(
     string Id, string? Url, string? Filename, string? Directory, string? Path, string? Category,
     string? Description, string? Status, long? Downloaded, long? Total, double? Speed, string? Error,
     DateTimeOffset? CreatedAt, DateTimeOffset? ScheduledAt, bool NeedsReview, bool Estimated, string? Kind,
-    StreamProgress? StreamProgress, IReadOnlyList<ConnectionProgress>? ConnectionsProgress);
+    StreamProgress? StreamProgress, IReadOnlyList<ConnectionProgress>? ConnectionsProgress,
+    bool? Resumable = null, double? Duration = null, string? Notice = null);
 
 public sealed record StreamProgress(long Completed, long Total, double? EstimatedBytes);
 

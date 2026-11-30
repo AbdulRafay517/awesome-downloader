@@ -18,6 +18,7 @@ public partial class App : Application
     private readonly SemaphoreSlim _dialogGate = new(1, 1);
     // Sidecar errors can arrive before the main window exists (e.g. the bridge port is taken).
     private readonly TaskCompletionSource _mainCreated = new();
+    private readonly Dictionary<string, ProgressWindow> _progress = [];
     private SidecarLaunch? _launch;
     private MainWindow? _main;
     private TrayService? _tray;
@@ -74,10 +75,34 @@ public partial class App : Application
         _main.Activate();
     }
 
+    // main.cjs openProgress: one window per download; reopening brings the existing one to front.
     public Task OpenProgressAsync(string id)
     {
-        ShowMain(); // Task 9: open the per-download progress window for id.
+        var d = Snapshot?.Downloads.FirstOrDefault(x => x.Id == id);
+        if (d is null) return Task.FromException(new InvalidOperationException("Download not found."));
+        if (!_progress.TryGetValue(id, out var window))
+        {
+            window = new ProgressWindow(id, d);
+            _progress[id] = window;
+            window.Closed += (_, _) => _progress.Remove(id);
+        }
+        else if (!d.NeedsReview && Format.StatusOf(d) != "completed" && WindowSizing.SizeDip(window).Height < 440)
+        {
+            WindowSizing.Apply(window, 565, 485, 540, 440);
+        }
+        BringToFront(window);
         return Task.CompletedTask;
+    }
+
+    // progress-window.cjs showProgress: the topmost pulse raises the window even when Windows declines a focus request.
+    private static void BringToFront(Window window)
+    {
+        var presenter = window.AppWindow.Presenter as OverlappedPresenter;
+        if (presenter?.State == OverlappedPresenterState.Minimized) presenter.Restore();
+        window.Activate();
+        if (presenter is null) return;
+        presenter.IsAlwaysOnTop = true;
+        presenter.IsAlwaysOnTop = false;
     }
 
     public void OpenAdd(string? query = null) => ShowMain(); // Task 10: Add window.
@@ -145,6 +170,11 @@ public partial class App : Application
     private void OnCompleted(CompletedDownload done)
     {
         if (Snapshot?.Settings is not { } settings) return;
+        if (_progress.TryGetValue(done.Id, out var progress))
+        {
+            if (settings.HideCompletionDialog) progress.CloseNow();
+            else progress.ShowComplete();
+        }
         if (settings.NotifyOnComplete) Notifications.Show("Download complete", done.Filename ?? "");
         if (settings.RevealOnComplete && done.Path is { } path) Shell.Reveal(path, Path.GetDirectoryName(path) ?? "");
     }
@@ -169,15 +199,20 @@ public partial class App : Application
         }
     }
 
-    // Every main-window dialog goes through this gate: WinUI allows only one open ContentDialog per XamlRoot.
-    internal async Task<ContentDialogResult> ShowDialogAsync(string? title, string message, string close, string? primary = null)
+    // Every dialog in the app goes through this gate: WinUI allows only one open ContentDialog per XamlRoot.
+    // ponytail: one global gate, so a progress window's dialog waits while another window's is open.
+    internal async Task<ContentDialogResult> ShowDialogAsync(string? title, string message, string close, string? primary = null,
+        string? secondary = null, Window? owner = null)
     {
-        await _mainCreated.Task;
-        ShowMain();
+        if (owner is null)
+        {
+            await _mainCreated.Task;
+            ShowMain();
+        }
         await _dialogGate.WaitAsync();
         try
         {
-            var root = (FrameworkElement)_main!.Content;
+            var root = (FrameworkElement)(owner ?? _main!).Content;
             if (root.XamlRoot is null)
             {
                 var loaded = new TaskCompletionSource();
@@ -186,7 +221,7 @@ public partial class App : Application
             }
             var dialog = new ContentDialog
             {
-                Title = title, Content = message, CloseButtonText = close, PrimaryButtonText = primary ?? "",
+                Title = title, Content = message, CloseButtonText = close, PrimaryButtonText = primary ?? "", SecondaryButtonText = secondary ?? "",
                 DefaultButton = primary is null ? ContentDialogButton.Close : ContentDialogButton.Primary, XamlRoot = root.XamlRoot, RequestedTheme = root.RequestedTheme,
             };
             return await dialog.ShowAsync();

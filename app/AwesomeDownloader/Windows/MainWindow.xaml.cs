@@ -132,7 +132,7 @@ public sealed partial class MainWindow : Window
     }
 
     // open/openWith/reveal run here (main.cjs:220-226); everything else is the engine's.
-    private static async Task RunAction(Download d, string action)
+    internal static async Task RunAction(Download d, string action)
     {
         switch (action)
         {
