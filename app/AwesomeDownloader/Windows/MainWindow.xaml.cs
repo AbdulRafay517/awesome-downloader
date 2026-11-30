@@ -149,11 +149,12 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private async Task BulkAction(string action)
+    // Also the Scheduler's Start Queue / Stop Queue (renderer commands.resumeAll / pauseAll).
+    internal static async Task BulkAction(string action)
     {
         var targets = All.Where(action == "pause" ? Format.CanPause : Format.CanResume).ToList();
         var failures = await RunEach(targets, d => action == "resume" && Format.StatusOf(d) is "failed" or "cancelled" ? "retry" : action);
-        if (failures.Count > 0) Notify($"{failures.Count} operation(s) failed: {failures[0].Message}", true);
+        if (failures.Count > 0) throw new InvalidOperationException($"{failures.Count} operation(s) failed: {failures[0].Message}");
     }
 
     private static async Task<List<Exception>> RunEach(IEnumerable<Download> downloads, Func<Download, string> action)

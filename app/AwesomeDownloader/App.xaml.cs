@@ -19,6 +19,9 @@ public partial class App : Application
     // Sidecar errors can arrive before the main window exists (e.g. the bridge port is taken).
     private readonly TaskCompletionSource _mainCreated = new();
     private readonly Dictionary<string, ProgressWindow> _progress = [];
+    private AddWindow? _add;
+    private OptionsWindow? _options;
+    private SchedulerWindow? _scheduler;
     private SidecarLaunch? _launch;
     private MainWindow? _main;
     private TrayService? _tray;
@@ -53,7 +56,7 @@ public partial class App : Application
             _mainCreated.TrySetResult();
             if (_showWhenCreated) ShowMain();
             HandleActivation(argv);
-            if (_launch!.Packaged) StartupRegistration.Sync(Snapshot!.Settings.StartWithWindows, _launch.AppExe);
+            SyncStartup(Snapshot!.Settings.StartWithWindows);
             await Sidecar.CallAsync("uiReady");
             _started = true;
             _ = RunUpdateTimerAsync();
@@ -105,9 +108,38 @@ public partial class App : Application
         presenter.IsAlwaysOnTop = false;
     }
 
-    public void OpenAdd(string? query = null) => ShowMain(); // Task 10: Add window.
-    public void OpenOptions() => ShowMain(); // Task 10: Options window.
-    public void OpenScheduler() => ShowMain(); // Task 11: Scheduler window.
+    // main.cjs openAddWindow / openOptionsWindow / openSchedulerWindow: one window per kind, re-shown if open.
+    public void OpenAdd(string? query = null, DateTime? scheduled = null)
+    {
+        _scheduler?.Close();
+        _add ??= Track(new AddWindow(query == "paste", scheduled), () => _add = null);
+        BringToFront(_add);
+    }
+
+    public void OpenOptions()
+    {
+        _options ??= Track(new OptionsWindow(), () => _options = null);
+        BringToFront(_options);
+    }
+
+    public void OpenScheduler()
+    {
+        _scheduler ??= Track(new SchedulerWindow(), () => _scheduler = null);
+        BringToFront(_scheduler);
+    }
+
+    private static T Track<T>(T window, Action closed) where T : Window
+    {
+        window.Closed += (_, _) => closed();
+        return window;
+    }
+
+    // Development builds never write the Run key; only the installed app registers itself.
+    internal void SyncStartup(bool enabled)
+    {
+        if (_launch?.Packaged == true) StartupRegistration.Sync(enabled, _launch.AppExe);
+    }
+
     public void OpenIntegration() => ShowMain(); // Task 11: Browser integration window.
 
     public async Task QuitAsync()

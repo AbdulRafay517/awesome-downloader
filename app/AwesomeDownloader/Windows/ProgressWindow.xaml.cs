@@ -6,7 +6,6 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Shapes;
-using Microsoft.Windows.Storage.Pickers;
 
 namespace AwesomeDownloader;
 
@@ -214,7 +213,7 @@ public sealed partial class ProgressWindow : Window
 
     private void OnCategoryChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (SelectedCategory is { } category && Settings?.CategoryDirectories.GetValueOrDefault(category) is { Length: > 0 } folder) ReviewDirectory.Text = folder;
+        if (DownloadForm.CategoryFolder(SelectedCategory) is { } folder) ReviewDirectory.Text = folder;
         RememberCategory.IsEnabled = SelectedCategory is not null;
         if (!RememberCategory.IsEnabled) RememberCategory.IsChecked = false;
     }
@@ -223,8 +222,7 @@ public sealed partial class ProgressWindow : Window
     {
         try
         {
-            var result = await new FolderPicker(AppWindow.Id).PickSingleFolderAsync();
-            if (result is not null) ReviewDirectory.Text = result.Path;
+            if (await DownloadForm.PickFolderAsync(this) is { } path) ReviewDirectory.Text = path;
         }
         catch (Exception ex) { ShowReviewError(ex.Message); }
     });
@@ -242,13 +240,9 @@ public sealed partial class ProgressWindow : Window
             var directory = ReviewDirectory.Text;
             var category = SelectedCategory;
             var filename = ReviewFilename.Text.Trim();
-            if (RememberCategory.IsChecked == true && category is not null && directory.Length > 0 && Settings is { } settings)
-                await App.Current.Sidecar.CallAsync("settings", new { categoryDirectories = new Dictionary<string, string>(settings.CategoryDirectories) { [category] = directory } });
-            // reviewDownload rejects null directory/category, so absent fields are left out, as the renderer does.
-            var data = new Dictionary<string, object> { ["id"] = _id, ["description"] = ReviewDescription.Text.Trim(), ["queueOnly"] = queueOnly };
-            if (filename.Length > 0) data["filename"] = filename;
-            if (directory.Length > 0) data["directory"] = directory;
-            if (category is not null) data["category"] = category;
+            await DownloadForm.RememberFolderAsync(RememberCategory.IsChecked == true, category, directory);
+            var data = DownloadForm.Payload(filename, directory, category, ReviewDescription.Text.Trim(), queueOnly);
+            data["id"] = _id;
             await App.Current.Sidecar.CallAsync("review", data);
             // Start Download continues in this window as the transfer view (Render switches on the snapshot); Download Later closes it.
             if (queueOnly) CloseNow();
