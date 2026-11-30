@@ -74,6 +74,7 @@
             </MenuBarItem>
             <MenuBarItem Title="Help">
                 <MenuFlyoutItem Text="Browser integration…" Click="OnIntegration" />
+                <MenuFlyoutItem Text="Check for updates…" Click="OnCheckUpdates" />
                 <MenuFlyoutSeparator />
                 <MenuFlyoutItem Text="About Awesome Downloader" Click="OnAbout" />
             </MenuBarItem>
@@ -171,7 +172,17 @@
                                     <ColumnDefinition Width="90" />
                                     <ColumnDefinition Width="115" />
                                 </Grid.ColumnDefinitions>
-                                <TextBlock Text="{x:Bind FileName, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind FileName, Mode=OneWay}" TextTrimming="CharacterEllipsis" />
+                                <Grid ColumnSpacing="5">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="16" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <Grid Height="16">
+                                        <Border Width="12" Height="14" BorderBrush="#8FA1B0" BorderThickness="1" Background="#F5FAFF" CornerRadius="0,3,0,0" Visibility="{x:Bind IconFallback, Mode=OneWay}" />
+                                        <Image Source="{x:Bind Icon, Mode=OneWay}" Width="16" Height="16" />
+                                    </Grid>
+                                    <TextBlock Grid.Column="1" Text="{x:Bind FileName, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind FileName, Mode=OneWay}" TextTrimming="CharacterEllipsis" />
+                                </Grid>
                                 <TextBlock Grid.Column="1" Text="{x:Bind Size, Mode=OneWay}" TextTrimming="CharacterEllipsis" />
                                 <TextBlock Grid.Column="2" Text="{x:Bind Status, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind StatusTip, Mode=OneWay}" TextTrimming="CharacterEllipsis" />
                                 <TextBlock Grid.Column="3" Text="{x:Bind TimeLeft, Mode=OneWay}" TextTrimming="CharacterEllipsis" />

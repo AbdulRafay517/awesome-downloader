@@ -212,4 +212,12 @@ public sealed class UpdateCheckerTests : IDisposable
     {
         public void Report(double value) => onReport(value);
     }
+
+    [Fact]
+    public void ReadyDetailMatchesUpdaterCopy()
+    {
+        Assert.Equal("Restart Awesome Downloader to install the update. Your download history and settings will be kept.", UpdateChecker.ReadyDetail(0));
+        Assert.Equal("1 download is active. Choose Later to let them finish before restarting.", UpdateChecker.ReadyDetail(1));
+        Assert.Equal("3 downloads are active. Choose Later to let them finish before restarting.", UpdateChecker.ReadyDetail(3));
+    }
 }

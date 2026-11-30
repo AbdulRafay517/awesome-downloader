@@ -102,6 +102,11 @@ public sealed partial class UpdateChecker(HttpClient http, string currentVersion
         }
     }
 
+    // updater.cjs update-downloaded detail.
+    public static string ReadyDetail(int activeDownloads) => activeDownloads > 0
+        ? $"{activeDownloads} download{(activeDownloads == 1 ? " is" : "s are")} active. Choose Later to let them finish before restarting."
+        : "Restart Awesome Downloader to install the update. Your download history and settings will be kept.";
+
     public static string FriendlyError(Exception e)
     {
         var networkish = e is TimeoutException or TaskCanceledException or SocketException

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Collections.Concurrent;
 using Microsoft.UI.Dispatching;
 using Microsoft.Windows.AppNotifications;
@@ -32,8 +33,17 @@ public static class Notifications
     {
         if (_ui is null) return;
         var id = Guid.NewGuid().ToString("N");
-        // ponytail: handlers of never-clicked notifications stay in memory; a handful per session.
-        if (onClick is not null) ClickHandlers[id] = onClick;
-        AppNotificationManager.Default.Show(new AppNotificationBuilder().AddArgument("id", id).AddText(title).AddText(body).BuildNotification());
+        // A failed toast must never crash the app or skip what the caller does next (e.g. Reveal on completion).
+        try
+        {
+            // ponytail: handlers of never-clicked notifications stay in memory; a handful per session.
+            if (onClick is not null) ClickHandlers[id] = onClick;
+            AppNotificationManager.Default.Show(new AppNotificationBuilder().AddArgument("id", id).AddText(title).AddText(body).BuildNotification());
+        }
+        catch (Exception e)
+        {
+            ClickHandlers.TryRemove(id, out _);
+            Trace.TraceError("Notification failed: " + e);
+        }
     }
 }

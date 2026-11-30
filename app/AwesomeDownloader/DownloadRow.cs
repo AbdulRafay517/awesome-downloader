@@ -1,6 +1,8 @@
 using System.ComponentModel;
 using System.Globalization;
 using AwesomeDownloader.Core;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Media;
 
 namespace AwesomeDownloader;
 
@@ -24,6 +26,9 @@ public sealed class DownloadRow : INotifyPropertyChanged
     public string TimeLeft { get; private set; } = "";
     public string Rate { get; private set; } = "";
     public string LastTry { get; private set; } = "";
+    public ImageSource? Icon { get; private set; }
+    public Visibility IconFallback => Icon is null ? Visibility.Visible : Visibility.Collapsed;
+    private string? _extension;
 
     // Mirrors renderer rowFor(): only changed cells raise PropertyChanged.
     public void Update(Download d)
@@ -52,6 +57,22 @@ public sealed class DownloadRow : INotifyPropertyChanged
         Set(nameof(TimeLeft), TimeLeft, downloading ? Format.TimeLeft(d) : "", v => TimeLeft = v);
         Set(nameof(Rate), Rate, downloading ? Format.Bytes(d.Speed ?? 0) + "/sec" : "", v => Rate = v);
         Set(nameof(LastTry), LastTry, d.CreatedAt?.ToLocalTime().ToString("g", CultureInfo.CurrentCulture) ?? "", v => LastTry = v);
+        var extension = Format.ExtensionKey(d);
+        if (extension != _extension)
+        {
+            _extension = extension;
+            _ = LoadIconAsync(extension);
+        }
+    }
+
+    // Loads off the render path; IconService never throws, and a stale result (filename changed meanwhile) is dropped.
+    private async Task LoadIconAsync(string extension)
+    {
+        var icon = extension.Length > 0 ? await IconService.ForExtensionAsync(extension) : null;
+        if (extension != _extension || icon == Icon) return;
+        Icon = icon;
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Icon)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IconFallback)));
     }
 
     private void Set(string name, string current, string next, Action<string> assign)

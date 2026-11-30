@@ -81,4 +81,16 @@ public class FormatTests
         Assert.True(Format.Matches(D(filename: "a", url: "http://X/Y"), "all", null, "X/y"));
         Assert.False(Format.Matches(D(category: "Music"), "all", "Video", ""));
     }
+
+    [Fact]
+    public void ExtensionKeyMatchesFileIcons()
+    {
+        Assert.Equal(".zip", Format.ExtensionKey(D(filename: "Archive.ZIP")));
+        Assert.Equal(".mp4", Format.ExtensionKey(D(filename: "a.b.mp4")));
+        Assert.Equal("", Format.ExtensionKey(D(filename: "noext")));
+        Assert.Equal("", Format.ExtensionKey(D(filename: "bad.ex-e")));
+        Assert.Equal("", Format.ExtensionKey(D(filename: "long.abcdefghijklm")));
+        Assert.Equal(".abcdefghijkl", Format.ExtensionKey(D(filename: "ok.abcdefghijkl")));
+        Assert.Equal("", Format.ExtensionKey(D()));
+    }
 }

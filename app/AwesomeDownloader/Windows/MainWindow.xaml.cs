@@ -1,5 +1,4 @@
 using System.Collections.ObjectModel;
-using System.Reflection;
 using AwesomeDownloader.Core;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
@@ -243,7 +242,8 @@ public sealed partial class MainWindow : Window
     private void OnOptions(object sender, RoutedEventArgs e) => App.Current.OpenOptions();
     private void OnScheduler(object sender, RoutedEventArgs e) => App.Current.OpenScheduler();
     private void OnIntegration(object sender, RoutedEventArgs e) => App.Current.OpenIntegration();
-    private void OnExit(object sender, RoutedEventArgs e) => Guard(App.Current.QuitAsync);
+    private void OnCheckUpdates(object sender, RoutedEventArgs e) => Guard(App.Current.CheckForUpdatesAsync);
+    private void OnExit(object sender, RoutedEventArgs e) => Guard(() => App.Current.QuitAsync());
     private void OnFind(object sender, RoutedEventArgs e) => Search.Focus(FocusState.Programmatic);
     private void OnPauseAll(object sender, RoutedEventArgs e) => Guard(() => BulkAction("pause"));
     private void OnResumeAll(object sender, RoutedEventArgs e) => Guard(() => BulkAction("resume"));
@@ -335,8 +335,7 @@ public sealed partial class MainWindow : Window
 
     private void OnAbout(object sender, RoutedEventArgs e) => Guard(async () =>
     {
-        var version = Assembly.GetEntryAssembly()?.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0];
         await App.Current.ShowDialogAsync("About Awesome Downloader",
-            $"Awesome Downloader {version}\n\nDownload manager with browser integration. Original implementation inspired by IDM. Full IDM feature parity is in development.", "OK");
+            $"Awesome Downloader {App.Version}\n\nDownload manager with browser integration. Original implementation inspired by IDM. Full IDM feature parity is in development.", "OK");
     });
 }

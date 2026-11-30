@@ -89,4 +89,11 @@ public static class Format
         return string.IsNullOrEmpty(search)
             || $"{d.Filename} {d.Url}".Contains(search, StringComparison.OrdinalIgnoreCase);
     }
+
+    // file-icons.cjs extensionKey: the lowercased extension of filename (else path), or "" when it is not 1-12 alphanumerics.
+    public static string ExtensionKey(Download d)
+    {
+        var extension = System.IO.Path.GetExtension(d.Filename is { Length: > 0 } f ? f : d.Path ?? "").ToLowerInvariant();
+        return extension.Length is >= 2 and <= 13 && extension.Skip(1).All(char.IsAsciiLetterOrDigit) ? extension : "";
+    }
 }

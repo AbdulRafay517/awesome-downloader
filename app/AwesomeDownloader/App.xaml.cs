@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using AwesomeDownloader.Core;
 using Microsoft.UI.Dispatching;
@@ -22,12 +23,16 @@ public partial class App : Application
     private AddWindow? _add;
     private OptionsWindow? _options;
     private SchedulerWindow? _scheduler;
+    private IntegrationWindow? _integration;
+    private UpdateService? _updates;
     private SidecarLaunch? _launch;
     private MainWindow? _main;
     private TrayService? _tray;
     private bool _started, _quitting, _showWhenCreated;
 
     public static new App Current => (App)Application.Current;
+    public static string Version { get; } =
+        Assembly.GetEntryAssembly()?.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0] ?? "0.0.0";
     public SidecarClient Sidecar { get; private set; } = null!;
     public Snapshot? Snapshot { get; private set; }
     public event EventHandler<Snapshot>? SnapshotChanged;
@@ -49,6 +54,7 @@ public partial class App : Application
         try
         {
             await StartSidecarAsync();
+            _updates = new UpdateService(_launch!.Packaged, Version);
             _tray = new TrayService(AppPaths.IconPath, ShowMain, () => _ = QuitAsync());
             try { Notifications.Register(_ui, AppPaths.IconPath); }
             catch (Exception e) { Trace.TraceError("Notifications unavailable: " + e); }
@@ -140,14 +146,24 @@ public partial class App : Application
         if (_launch?.Packaged == true) StartupRegistration.Sync(enabled, _launch.AppExe);
     }
 
-    public void OpenIntegration() => ShowMain(); // Task 11: Browser integration window.
+    // main.cjs openIntegrationWindow.
+    public void OpenIntegration()
+    {
+        _integration ??= Track(new IntegrationWindow(), () => _integration = null);
+        BringToFront(_integration);
+    }
 
-    public async Task QuitAsync()
+    // Help → Check for updates… (updateController.check({ manual: true })).
+    public Task CheckForUpdatesAsync() => _updates?.CheckAsync(manual: true) ?? Task.CompletedTask;
+
+    // With an installer path this is updater installUpdate: stop the sidecar, start the installer, exit.
+    public async Task QuitAsync(string? installer = null)
     {
         _quitting = true;
         try
         {
             if (Sidecar is not null) await Sidecar.ShutdownAsync(ShutdownTimeout);
+            if (installer is not null) Process.Start(new ProcessStartInfo(installer, "--updated") { UseShellExecute = true })?.Dispose();
         }
         finally
         {
@@ -169,11 +185,17 @@ public partial class App : Application
     private MainWindow CreateMain()
     {
         var window = new MainWindow();
+        // main.cjs:336-338: minimizing or closing the main window dismisses Browser integration.
+        window.AppWindow.Changed += (sender, _) =>
+        {
+            if (sender.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized }) _integration?.Close();
+        };
         // Closing only hides the window; Quit is the way out (main.cjs close handler).
         window.AppWindow.Closing += (sender, e) =>
         {
             if (_quitting) return;
             e.Cancel = true;
+            _integration?.Close();
             sender.Hide();
         };
         return window;
@@ -234,7 +256,7 @@ public partial class App : Application
     // Every dialog in the app goes through this gate: WinUI allows only one open ContentDialog per XamlRoot.
     // ponytail: one global gate, so a progress window's dialog waits while another window's is open.
     internal async Task<ContentDialogResult> ShowDialogAsync(string? title, string message, string close, string? primary = null,
-        string? secondary = null, Window? owner = null)
+        string? secondary = null, Window? owner = null, ContentDialogButton? defaultButton = null)
     {
         if (owner is null)
         {
@@ -266,7 +288,7 @@ public partial class App : Application
             dialog = new ContentDialog
             {
                 Title = title, Content = message, CloseButtonText = close, PrimaryButtonText = primary ?? "", SecondaryButtonText = secondary ?? "",
-                DefaultButton = primary is null ? ContentDialogButton.Close : ContentDialogButton.Primary, XamlRoot = root.XamlRoot, RequestedTheme = root.RequestedTheme,
+                DefaultButton = defaultButton ?? (primary is null ? ContentDialogButton.Close : ContentDialogButton.Primary), XamlRoot = root.XamlRoot, RequestedTheme = root.RequestedTheme,
             };
             return await dialog.ShowAsync();
         }
@@ -277,13 +299,18 @@ public partial class App : Application
         }
     }
 
-    private static async Task RunUpdateTimerAsync()
+    // updater.cjs start(): background checks every 6 h; one failed tick must not end the loop.
+    private async Task RunUpdateTimerAsync()
     {
-        using var timer = new PeriodicTimer(TimeSpan.FromHours(6));
-        while (await timer.WaitForNextTickAsync()) await CheckForUpdatesInBackgroundAsync();
+        using var timer = new PeriodicTimer(TimeSpan.FromHours(UpdateChecker.CheckIntervalHours));
+        while (await timer.WaitForNextTickAsync())
+        {
+            try { await CheckForUpdatesInBackgroundAsync(); }
+            catch (Exception e) { Trace.TraceError("Background update check failed: " + e); }
+        }
     }
 
-    private static Task CheckForUpdatesInBackgroundAsync() => Task.CompletedTask; // Task 11: background update check.
+    private Task CheckForUpdatesInBackgroundAsync() => _updates?.CheckAsync(manual: false) ?? Task.CompletedTask;
 
     private const uint MbIconError = 0x10;
 
