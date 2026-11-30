@@ -8,8 +8,8 @@ Binary release and associated source/build information: https://github.com/eugen
 
 FFmpeg source and licensing: https://ffmpeg.org/download.html and https://ffmpeg.org/legal.html
 
-Bundled Electron and dependency license files retain their upstream notices. The
-installer includes FFmpeg's GPL text and build provenance under `resources/licenses`.
+Bundled dependency license files retain their upstream notices. The installer
+includes FFmpeg's GPL text and build provenance under `licenses`.
 Corresponding source/build material for this exact binary and its linked libraries
 must be prepared before a public binary release; upstream links here alone are not
 a completed redistribution audit. See docs/RELEASING.md.
@@ -29,3 +29,21 @@ the Windows executable includes additional components under their own licenses.
 Full upstream notices are included in `vendor/LICENSE.txt` and
 `vendor/THIRD_PARTY_LICENSES.txt`, copied to the packaged `resources/tools` folder.
 This is an independent extractor, not recovered IDM implementation code.
+
+# Node.js runtime
+
+The installer bundles the Node.js 22 runtime (`runtime\node.exe`), pinned and
+checksum-verified by `scripts/fetch-node.ps1`. Node.js is MIT-licensed; its license
+(which also lists the licenses of its bundled components) is in the official
+distribution at https://github.com/nodejs/node/blob/main/LICENSE .
+
+# WinUI 3 shell
+
+The desktop shell is built on the Windows App SDK 2.7.0 (`Microsoft.WindowsAppSDK`),
+shipped self-contained. The NuGet package is distributed under the Microsoft Software
+License Terms for the Windows App SDK (its `license.txt`), which permit redistributing
+the files the package places with the application. The SDK's source is MIT-licensed:
+https://github.com/microsoft/WindowsAppSDK .
+
+The tray icon uses H.NotifyIcon.WinUI 2.4.1, an MIT-licensed library:
+https://github.com/HavenDV/H.NotifyIcon

@@ -13,17 +13,21 @@ jobs:
         with:
           node-version: '22'
           cache: npm
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
       - run: npm ci
       - run: npm test
-      - run: npm run dist
-      - name: Create SHA-256 file
-        shell: powershell
-        run: (Get-FileHash release/Awesome-Downloader-Setup.exe -Algorithm SHA256).Hash.ToLower() + '  Awesome-Downloader-Setup.exe' | Set-Content release/SHA256SUMS.txt
+      - run: choco install nsis -y
+        shell: pwsh
+      - run: ./scripts/package.ps1
+        shell: pwsh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: unsigned-windows-release-candidate
           path: |
             release/Awesome-Downloader-Setup.exe
             release/SHA256SUMS.txt
+            release/latest.yml
           if-no-files-found: error
           retention-days: 7

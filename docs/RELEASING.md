@@ -10,11 +10,15 @@ download asset just because a local package command succeeds.
    The FFmpeg commit alone is not a complete source bundle for its external libraries.
    Mirror required source archives alongside binary release assets. Record hashes.
    Review the yt-dlp executable's bundled components too if it is included.
-4. `npm run dist` builds an unsigned per-user NSIS installer. Test it on a clean
+4. `npm run package` builds an unsigned per-user NSIS installer, `latest.yml` and
+   `SHA256SUMS.txt` in `release/`. Test it on a clean
    Windows machine without Node.js: install, launch, extension setup, native handoff,
    download with audio, completion, update, and uninstall.
 5. Publish a **prerelease** until the clean-machine checks and known limitations
-   are documented. Attach installer, checksums, notices, and required source assets.
+   are documented. Attach `Awesome-Downloader-Setup.exe`, `SHA256SUMS.txt` and `latest.yml` to
+   every GitHub release (installed apps find updates through `latest.yml`; without
+   it, or with a mismatched installer, no update is offered), plus notices and
+   required source assets.
 6. Never attach research, browser profiles, diagnostics with media URLs, or user data.
 7. Enable repository Issues and private vulnerability reporting. Review incoming
    pull requests; contributors do not need write/admin access to submit them.

@@ -22,10 +22,9 @@ Copy-Item (Join-Path $runtime 'node.exe') (Join-Path $staging 'runtime')
 
 foreach ($dir in 'core', 'sidecar', 'desktop', 'integration', 'extension') { Copy-Item -Recurse $dir $app }
 Copy-Item package.json, package-lock.json $app
-# Tests, the dead Electron entry points and locally generated browser-integration files stay out.
+# Tests and locally generated browser-integration files stay out.
 Get-ChildItem $app -Recurse -File -Include *.test.cjs, *.test.mjs | Remove-Item
 Get-ChildItem $app -Recurse -Directory -Filter tests | Remove-Item -Recurse
-Remove-Item (Join-Path $app 'desktop\main.cjs'), (Join-Path $app 'desktop\preload.cjs')
 foreach ($generated in 'native-host.exe', 'native-host.cmd', 'desktop-launch.json', 'runtime-path.txt') {
     Remove-Item (Join-Path $app "integration\$generated") -ErrorAction SilentlyContinue
 }
@@ -43,7 +42,7 @@ Push-Location $app
 try { Invoke-Checked (Join-Path $runtime 'npm.cmd') ci --omit=dev --no-audit --no-fund }
 finally { Pop-Location }
 
-# Same license files as package.json build.extraResources.
+# Licenses of the bundled media dependencies.
 $licenses = Join-Path $staging 'licenses'
 $modules = Join-Path $app 'node_modules'
 Copy-Item (Join-Path $modules 'ffmpeg-static\ffmpeg.exe.LICENSE') (Join-Path $licenses 'FFmpeg-LICENSE.txt')
