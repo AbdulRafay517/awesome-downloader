@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window
+    x:Class="AwesomeDownloader.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="Awesome Downloader">
+    <Grid Padding="16">
+        <TextBlock x:Name="CountText" Text="0 downloads" />
+    </Grid>
+</Window>

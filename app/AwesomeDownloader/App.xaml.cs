@@ -1,0 +1,199 @@
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using AwesomeDownloader.Core;
+using Microsoft.UI.Dispatching;
+using Microsoft.UI.Windowing;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.Windows.AppLifecycle;
+
+namespace AwesomeDownloader;
+
+public partial class App : Application
+{
+    private static readonly TimeSpan ReadyTimeout = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan ShutdownTimeout = TimeSpan.FromSeconds(5);
+
+    private readonly DispatcherQueue _ui = DispatcherQueue.GetForCurrentThread();
+    private readonly SemaphoreSlim _dialogGate = new(1, 1);
+    // Sidecar errors can arrive before the main window exists (e.g. the bridge port is taken).
+    private readonly TaskCompletionSource _mainCreated = new();
+    private SidecarLaunch? _launch;
+    private MainWindow? _main;
+    private TrayService? _tray;
+    private bool _started, _quitting, _showWhenCreated;
+
+    public static new App Current => (App)Application.Current;
+    public SidecarClient Sidecar { get; private set; } = null!;
+    public Snapshot? Snapshot { get; private set; }
+    public event EventHandler<Snapshot>? SnapshotChanged;
+
+    public App()
+    {
+        InitializeComponent();
+        // Raised on a background thread when a second launch redirects here.
+        AppInstance.GetCurrent().Activated += (_, activation) =>
+        {
+            var args = ActivationArgs.From(activation);
+            _ui.TryEnqueue(() => HandleActivation(args));
+        };
+    }
+
+    protected override async void OnLaunched(LaunchActivatedEventArgs args)
+    {
+        var argv = Environment.GetCommandLineArgs();
+        try
+        {
+            await StartSidecarAsync();
+            _tray = new TrayService(AppPaths.IconPath, ShowMain, () => _ = QuitAsync());
+            try { Notifications.Register(_ui, AppPaths.IconPath); }
+            catch (Exception e) { Trace.TraceError("Notifications unavailable: " + e); }
+            _main = CreateMain();
+            _mainCreated.TrySetResult();
+            if (_showWhenCreated) ShowMain();
+            HandleActivation(argv);
+            if (_launch!.Packaged) StartupRegistration.Sync(Snapshot!.Settings.StartWithWindows, _launch.AppExe);
+            await Sidecar.CallAsync("uiReady");
+            _started = true;
+            _ = RunUpdateTimerAsync();
+        }
+        catch (Exception e)
+        {
+            // Set first: the message box pumps messages, and a queued Exited must not open a second dialog.
+            _quitting = true;
+            MessageBox(IntPtr.Zero, e.Message, "Awesome Downloader could not start", MbIconError);
+            await QuitAsync();
+        }
+    }
+
+    public void ShowMain()
+    {
+        if (_main is null) { _showWhenCreated = true; return; }
+        if (_main.AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized } presenter) presenter.Restore();
+        _main.AppWindow.Show();
+        _main.Activate();
+    }
+
+    public Task OpenProgressAsync(string id)
+    {
+        ShowMain(); // Task 9: open the per-download progress window for id.
+        return Task.CompletedTask;
+    }
+
+    public void OpenAdd(string? query = null) => ShowMain(); // Task 10: Add window.
+    public void OpenOptions() => ShowMain(); // Task 10: Options window.
+    public void OpenScheduler() => ShowMain(); // Task 11: Scheduler window.
+    public void OpenIntegration() => ShowMain(); // Task 11: Browser integration window.
+
+    public async Task QuitAsync()
+    {
+        _quitting = true;
+        if (Sidecar is not null) await Sidecar.ShutdownAsync(ShutdownTimeout);
+        _tray?.Dispose();
+        Notifications.Unregister();
+        Exit();
+    }
+
+    private void HandleActivation(IReadOnlyList<string> args)
+    {
+        if (ActivationArgs.Has(args, ActivationArgs.BrowserSetup)) OpenIntegration();
+        else if (ActivationArgs.ShowsMain(args)) ShowMain();
+    }
+
+    private MainWindow CreateMain()
+    {
+        var window = new MainWindow();
+        // Closing only hides the window; Quit is the way out (main.cjs close handler).
+        window.AppWindow.Closing += (sender, e) =>
+        {
+            if (_quitting) return;
+            e.Cancel = true;
+            sender.Hide();
+        };
+        return window;
+    }
+
+    private async Task StartSidecarAsync()
+    {
+        _launch ??= AppPaths.SidecarLaunch();
+        var client = SidecarClient.Start(_launch);
+        Sidecar = client;
+        client.Changed += snapshot => _ui.TryEnqueue(() => SetSnapshot(snapshot));
+        client.Completed += done => _ui.TryEnqueue(() => OnCompleted(done));
+        client.OpenProgressRequested += id => _ui.TryEnqueue(() => _ = OpenProgressAsync(id));
+        client.ErrorReported += error => _ui.TryEnqueue(() => _ = ShowDialogAsync(error.Title, error.Message, "OK"));
+        client.Exited += _ => _ui.TryEnqueue(() => OnSidecarExited(client));
+        await client.Ready.WaitAsync(ReadyTimeout);
+        SetSnapshot(await client.CallAsync<Snapshot>("snapshot"));
+    }
+
+    private void SetSnapshot(Snapshot snapshot)
+    {
+        Snapshot = snapshot;
+        SnapshotChanged?.Invoke(this, snapshot);
+    }
+
+    private void OnCompleted(CompletedDownload done)
+    {
+        if (Snapshot?.Settings is not { } settings) return;
+        if (settings.NotifyOnComplete) Notifications.Show("Download complete", done.Filename ?? "");
+        if (settings.RevealOnComplete && done.Path is { } path) Shell.Reveal(path, Path.GetDirectoryName(path) ?? "");
+    }
+
+    private async void OnSidecarExited(SidecarClient client)
+    {
+        if (_quitting || !_started || client != Sidecar) return;
+        var choice = await ShowDialogAsync("Awesome Downloader could not continue",
+            @"The download service stopped unexpectedly. Details are in logs\sidecar.log.", "Quit", "Restart service");
+        if (choice != ContentDialogResult.Primary) { await QuitAsync(); return; }
+        try
+        {
+            await client.DisposeAsync();
+            await StartSidecarAsync();
+            await Sidecar.CallAsync("uiReady");
+        }
+        catch (Exception e)
+        {
+            _quitting = true;
+            MessageBox(IntPtr.Zero, e.Message, "Awesome Downloader could not start", MbIconError);
+            await QuitAsync();
+        }
+    }
+
+    private async Task<ContentDialogResult> ShowDialogAsync(string title, string message, string close, string? primary = null)
+    {
+        await _mainCreated.Task;
+        ShowMain();
+        await _dialogGate.WaitAsync();
+        try
+        {
+            var root = (FrameworkElement)_main!.Content;
+            if (root.XamlRoot is null)
+            {
+                var loaded = new TaskCompletionSource();
+                root.Loaded += (_, _) => loaded.TrySetResult();
+                await loaded.Task;
+            }
+            var dialog = new ContentDialog
+            {
+                Title = title, Content = message, CloseButtonText = close, PrimaryButtonText = primary ?? "",
+                DefaultButton = primary is null ? ContentDialogButton.Close : ContentDialogButton.Primary, XamlRoot = root.XamlRoot,
+            };
+            return await dialog.ShowAsync();
+        }
+        finally { _dialogGate.Release(); }
+    }
+
+    private static async Task RunUpdateTimerAsync()
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromHours(6));
+        while (await timer.WaitForNextTickAsync()) await CheckForUpdatesInBackgroundAsync();
+    }
+
+    private static Task CheckForUpdatesInBackgroundAsync() => Task.CompletedTask; // Task 11: background update check.
+
+    private const uint MbIconError = 0x10;
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "MessageBoxW")]
+    private static extern int MessageBox(IntPtr hwnd, string text, string caption, uint type);
+}
