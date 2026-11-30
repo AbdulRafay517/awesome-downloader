@@ -27,15 +27,22 @@ SHA-256 `66674953fe251b89f4d08c5f0e35e0728679bd67ab3d7d05c0562af101dd3e7a`.
 Source: https://github.com/yt-dlp/yt-dlp/tree/2026.08.19 . The core is public domain;
 the Windows executable includes additional components under their own licenses.
 Full upstream notices are included in `vendor/LICENSE.txt` and
-`vendor/THIRD_PARTY_LICENSES.txt`, copied to the packaged `resources/tools` folder.
+`vendor/THIRD_PARTY_LICENSES.txt`, copied to the installed `app\vendor` folder.
 This is an independent extractor, not recovered IDM implementation code.
 
 # Node.js runtime
 
 The installer bundles the Node.js 22 runtime (`runtime\node.exe`), pinned and
 checksum-verified by `scripts/fetch-node.ps1`. Node.js is MIT-licensed; its license
-(which also lists the licenses of its bundled components) is in the official
-distribution at https://github.com/nodejs/node/blob/main/LICENSE .
+(which also lists the licenses of its bundled components) ships as
+`licenses\Node-LICENSE.txt`.
+
+# .NET runtime
+
+The app is published self-contained, so it carries the .NET runtime (MIT). Its
+`LICENSE.TXT` and `THIRD-PARTY-NOTICES.TXT`, taken from the
+`Microsoft.NETCore.App.Runtime.win-x64` runtime pack the build used, ship as
+`licenses\dotnet-runtime-LICENSE.txt` and `licenses\dotnet-runtime-THIRD-PARTY-NOTICES.txt`.
 
 # WinUI 3 shell
 
@@ -43,7 +50,15 @@ The desktop shell is built on the Windows App SDK 2.7.0 (`Microsoft.WindowsAppSD
 shipped self-contained. The NuGet package is distributed under the Microsoft Software
 License Terms for the Windows App SDK (its `license.txt`), which permit redistributing
 the files the package places with the application. The SDK's source is MIT-licensed:
-https://github.com/microsoft/WindowsAppSDK .
+https://github.com/microsoft/WindowsAppSDK . The package's `license.txt` and `NOTICE.txt`
+ship as `licenses\WindowsAppSDK-LICENSE.txt` and `licenses\WindowsAppSDK-NOTICE.txt`.
 
 The tray icon uses H.NotifyIcon.WinUI 2.4.1, an MIT-licensed library:
-https://github.com/HavenDV/H.NotifyIcon
+https://github.com/HavenDV/H.NotifyIcon . Its NuGet package carries no license file, so
+the upstream `LICENSE.md` is kept in `build\licenses` and ships as
+`licenses\H.NotifyIcon-LICENSE.txt`.
+
+# Where the notices ship
+
+Every license file named above is installed in the `licenses` folder next to
+`AwesomeDownloader.exe`; `scripts/package.ps1` fails the build if any is missing.
