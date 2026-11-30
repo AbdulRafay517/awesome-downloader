@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="AwesomeDownloader.Core/AwesomeDownloader.Core.csproj" />
+  <Project Path="AwesomeDownloader.Core.Tests/AwesomeDownloader.Core.Tests.csproj" />
+</Solution>
