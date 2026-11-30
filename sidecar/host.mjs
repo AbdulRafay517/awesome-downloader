@@ -35,8 +35,9 @@ try {
 } catch (error) { if (!['ENOENT', 'EEXIST'].includes(error.code)) throw error; }
 
 const engine = await new DownloadEngine({ dataDirectory: dataDir, downloadDirectory: downloadDir }).init();
-let uiReady;
-const uiReadyPromise = new Promise(resolve => { uiReady = resolve; });
+let uiReady, abandonUi;
+const uiReadyPromise = new Promise((resolve, reject) => { uiReady = resolve; abandonUi = reject; });
+uiReadyPromise.catch(() => {});
 let bridge = null;
 try {
   bridge = await startBridge(engine, { dataDirectory: dataDir, port: bridgePort, onDownload: async payload => {
@@ -97,7 +98,12 @@ browserScan.unref();
 let shutdownPromise;
 const shutdown = () => shutdownPromise ??= (async () => {
   clearInterval(browserScan);
-  try { await bridge?.close(); await engine.close(); } catch (error) { console.error(`shutdown failed: ${error.message}`); }
+  // Backstop: a stuck close must not leave the process holding the bridge port.
+  setTimeout(() => process.exit(0), 5000).unref();
+  // Release bridge requests parked on the UI so server.close can finish.
+  abandonUi(new Error('Desktop app is shutting down.'));
+  try { await bridge?.close(); } catch (error) { console.error(`bridge close failed: ${error.message}`); }
+  try { await engine.close(); } catch (error) { console.error(`engine close failed: ${error.message}`); }
   process.exit(0);
 })();
 

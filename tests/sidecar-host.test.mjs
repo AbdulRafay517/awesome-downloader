@@ -87,3 +87,19 @@ test('closing stdin shuts down and removes bridge.json', { timeout: TIMEOUT }, a
   assert.equal(await h.exited, 0);
   await assert.rejects(access(path.join(h.dataDir, 'bridge.json')));
 });
+
+test('stdin EOF with a pending bridge download still exits and rejects it', { timeout: TIMEOUT }, async t => {
+  const h = await startHost(t);
+  await h.waitFor(m => m.event === 'ready');
+  const url = await serve(t, Buffer.alloc(1024, 1));
+  const { port, token } = JSON.parse(await readFile(path.join(h.dataDir, 'bridge.json'), 'utf8'));
+  const settled = fetch(`http://127.0.0.1:${port}/downloads`, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify({ url, startNow: true }) })
+    .then(response => response.status, () => 'connection-error').catch(() => 'connection-error');
+  await new Promise(resolve => setTimeout(resolve, 300));
+  h.child.stdin.end();
+  const code = await Promise.race([h.exited, new Promise(resolve => setTimeout(resolve, 7000, 'timeout'))]);
+  assert.equal(code, 0);
+  const outcome = await settled;
+  assert.ok(outcome === 'connection-error' || outcome >= 400, `unexpected outcome ${outcome}`);
+  assert.equal(h.lines.some(m => m.event === 'openProgress'), false);
+});
