@@ -88,10 +88,19 @@ public partial class App : Application
     public async Task QuitAsync()
     {
         _quitting = true;
-        if (Sidecar is not null) await Sidecar.ShutdownAsync(ShutdownTimeout);
-        _tray?.Dispose();
-        Notifications.Unregister();
-        Exit();
+        try
+        {
+            if (Sidecar is not null) await Sidecar.ShutdownAsync(ShutdownTimeout);
+        }
+        finally
+        {
+            try { _tray?.Dispose(); }
+            finally
+            {
+                try { Notifications.Unregister(); }
+                finally { Exit(); }
+            }
+        }
     }
 
     private void HandleActivation(IReadOnlyList<string> args)

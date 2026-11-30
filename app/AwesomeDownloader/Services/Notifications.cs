@@ -12,14 +12,15 @@ public static class Notifications
 
     public static void Register(DispatcherQueue ui, string iconPath)
     {
-        _ui = ui;
         // The handler must be attached before Register, or clicks launch a new process.
         AppNotificationManager.Default.NotificationInvoked += (_, args) =>
         {
             if (args.Arguments.TryGetValue("id", out var id) && ClickHandlers.TryRemove(id, out var onClick))
-                _ui.TryEnqueue(() => onClick());
+                ui.TryEnqueue(() => onClick());
         };
         AppNotificationManager.Default.Register("Awesome Downloader", new Uri(iconPath));
+        // Only a successful Register enables Show and Unregister; otherwise both stay no-ops.
+        _ui = ui;
     }
 
     public static void Unregister()
