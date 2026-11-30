@@ -103,6 +103,10 @@ public sealed class SidecarClient : IAsyncDisposable
     public async Task<T> CallAsync<T>(string method, object? parameters = null, CancellationToken ct = default)
         => (await CallAsync(method, parameters, ct).ConfigureAwait(false)).Deserialize<T>(Json)!;
 
+    // engine.updateSettings returns the whole snapshot {downloads, settings}, not the settings.
+    public async Task<Settings> UpdateSettingsAsync(object patch, CancellationToken ct = default)
+        => (await CallAsync("settings", patch, ct).ConfigureAwait(false)).GetProperty("settings").Deserialize<Settings>(Json)!;
+
     public async Task ShutdownAsync(TimeSpan timeout)
     {
         try { await CallAsync("shutdown").WaitAsync(timeout).ConfigureAwait(false); }

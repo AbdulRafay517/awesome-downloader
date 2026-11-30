@@ -224,4 +224,36 @@ public class SidecarClientTests
             try { Directory.Delete(tmp, true); } catch (IOException) { }
         }
     }
+
+    // engine.updateSettings answers with the snapshot {downloads, settings}; reading the root as Settings
+    // silently defaulted StartWithWindows to false.
+    [Fact]
+    public async Task UpdateSettingsAsync_reads_settings_from_real_sidecar_snapshot()
+    {
+        var root = RepoRoot();
+        var node = Path.Combine(root, "build", "runtime", "node.exe");
+        var tmp = Path.Combine(Path.GetTempPath(), "ad-sidecar-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var launch = new SidecarLaunch(node, Path.Combine(root, "sidecar", "host.mjs"),
+                Path.Combine(tmp, "data"), Path.Combine(tmp, "dl"), node, false,
+                Path.Combine(tmp, "logs", "sidecar.log"), 0);
+            await using var client = SidecarClient.Start(launch);
+            await client.Ready.WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
+
+            var raw = await client.CallAsync("settings", new { connections = 4 }, TestContext.Current.CancellationToken);
+            Assert.Equal(4, raw.GetProperty("settings").GetProperty("connections").GetInt32());
+            Assert.True(raw.TryGetProperty("downloads", out _));
+
+            var settings = await client.UpdateSettingsAsync(new { connections = 4 }, TestContext.Current.CancellationToken);
+            Assert.Equal(4, settings.Connections);
+            Assert.True(settings.StartWithWindows);
+
+            await client.ShutdownAsync(TimeSpan.FromSeconds(5));
+        }
+        finally
+        {
+            try { Directory.Delete(tmp, true); } catch (IOException) { }
+        }
+    }
 }

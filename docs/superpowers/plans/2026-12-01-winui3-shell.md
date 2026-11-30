@@ -85,7 +85,7 @@ Each message is one UTF-8 JSON object per line (`\n`).
 | `add` | engine `add()` payload | `string[]` ids |
 | `review` | engine `reviewDownload()` payload | engine result |
 | `action` | `{id, action}`; action ∈ pause/resume/retry/cancel/remove | `null`. `open`/`openWith`/`reveal` → error `This action is handled by the desktop app.` |
-| `settings` | settings patch | updated settings |
+| `settings` | settings patch | snapshot `{downloads, settings}` (no `integration`); read `.settings` (`SidecarClient.UpdateSettingsAsync`) |
 | `integration` | — | runs `connectBrowsers()`, returns `integrationInfo` |
 | `registerBrowser` | `{browser, extensionId}` | as `browser-registration.registerBrowser` |
 | `browserSetup` | `{action: store\|open\|prepare\|folder, browser}` | `store`/`open`: as today. `prepare`/`folder`: `{extensionPath}` after ensuring Firefox registration |
