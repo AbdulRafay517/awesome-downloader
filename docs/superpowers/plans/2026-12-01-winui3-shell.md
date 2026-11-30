@@ -243,7 +243,7 @@ test('closing stdin shuts down and removes bridge.json', async () => {
 - Produces (`Protocol.cs`, records deserialized with `JsonSerializerDefaults.Web`; unknown fields ignored):
   - `Snapshot(IReadOnlyList<Download> Downloads, Settings Settings, Integration Integration)`
   - `Download(string Id, string? Url, string? Filename, string? Directory, string? Path, string? Category, string? Description, string? Status, long? Downloaded, long? Total, double? Speed, string? Error, DateTimeOffset? CreatedAt, DateTimeOffset? ScheduledAt, bool NeedsReview, bool Estimated, string? Kind, StreamProgress? StreamProgress, IReadOnlyList<ConnectionProgress>? ConnectionsProgress)`
-  - `StreamProgress(long Completed, long Total, long? EstimatedBytes)`; `ConnectionProgress(long Start, long? End, long Downloaded, long? Total, string Status)`
+  - `StreamProgress(long Completed, long Total, double? EstimatedBytes)`; `ConnectionProgress(long Start, long? End, long Downloaded, long? Total, string Status)`
   - `Settings(string DefaultDirectory, int MaxConcurrent, int Connections, int SpeedLimitKbps, IReadOnlyDictionary<string,string> CategoryDirectories, bool NotifyOnComplete, bool RevealOnComplete, bool ConfirmBrowserDownloads, bool StartWithWindows, bool HideCompletionDialog)`
   - `Integration(int? Port, IReadOnlyList<BrowserInfo> Browsers, string? ConnectionError, string ExtensionPath, string IntegrationPath, bool Packaged, string Executable)`; `BrowserInfo(string Name, bool Installed, bool Connected, string SetupState, int Profiles, string? Executable, string? ExtensionPage, string? StoreUrl, string ExtensionPath)`
   - `CompletedDownload(string Id, string? Filename, string? Path)`; `SidecarError(string Title, string Message)`
