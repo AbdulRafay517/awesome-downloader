@@ -174,7 +174,17 @@ public partial class App : Application
         try
         {
             if (Sidecar is not null) await Sidecar.ShutdownAsync(ShutdownTimeout);
-            if (installer is not null) Process.Start(new ProcessStartInfo(installer, "--updated") { UseShellExecute = true })?.Dispose();
+            if (installer is not null)
+            {
+                // e.g. antivirus quarantined the unsigned installer: say so instead of exiting silently.
+                try { Process.Start(new ProcessStartInfo(installer, "--updated") { UseShellExecute = true })?.Dispose(); }
+                catch (Exception e)
+                {
+                    Log("Update installer start failed", e);
+                    MessageBox(IntPtr.Zero, "Awesome Downloader could not start the update installer. " + e.Message +
+                        " Download the update from GitHub Releases and run it manually.", "Could not install update", MbIconError);
+                }
+            }
         }
         finally
         {
