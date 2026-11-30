@@ -68,25 +68,47 @@ Var previousDir ; this app's own earlier install, or a per-user Electron install
 Var legacyDir   ; Electron install to migrate
 Var legacyRoot  ; HKCU or HKLM
 
+; Setup may be a child of the app (both updaters spawn it), so never /T and never our own PID.
+; The WinUI sidecar (node.exe) exits on stdin EOF once the app is gone; it is never killed by name.
 !macro closeRunningApp
-  ${If} ${isUpdated}
-    Sleep 1000 ; the updating app is already quitting
+  System::Call 'kernel32::GetCurrentProcessId()i.R8'
+  !insertmacro isAppRunning
+  StrCpy $R3 $R1 ; the app was seen running
+  ${If} $R1 == 1
+  ${AndIf} ${isUpdated}
+    !insertmacro waitForAppExit 20 ; the updating app is already quitting: up to 10 s
   ${EndIf}
-  StrCpy $R1 0
-  !insertmacro isRunning "${APP_EXECUTABLE_FILENAME}"
-  !insertmacro isRunning "${LEGACY_EXE}"
   ${If} $R1 == 1
     ${IfNot} ${Silent}
     ${AndIfNot} ${isUpdated}
       MessageBox MB_OKCANCEL|MB_ICONINFORMATION "Awesome Downloader is running. Setup will close it; active downloads pause and can be resumed." IDOK +2
       Quit
     ${EndIf}
-    nsExec::Exec 'taskkill /F /T /IM "${APP_EXECUTABLE_FILENAME}"'
+    nsExec::Exec 'taskkill /F /IM "${APP_EXECUTABLE_FILENAME}" /FI "PID ne $R8"'
     Pop $R0
-    nsExec::Exec 'taskkill /F /T /IM "${LEGACY_EXE}"'
+    nsExec::Exec 'taskkill /F /IM "${LEGACY_EXE}" /FI "PID ne $R8"'
     Pop $R0
-    Sleep 500
+    !insertmacro waitForAppExit 10
   ${EndIf}
+  ${If} $R3 == 1
+    Sleep 2000 ; grace for the sidecar to see stdin EOF and release runtime\node.exe
+  ${EndIf}
+!macroend
+
+; Sets $R1 to 1 while either app executable is running.
+!macro isAppRunning
+  StrCpy $R1 0
+  !insertmacro isRunning "${APP_EXECUTABLE_FILENAME}"
+  !insertmacro isRunning "${LEGACY_EXE}"
+!macroend
+
+; Polls every 500 ms, at most TRIES times, until neither executable runs; leaves $R1.
+!macro waitForAppExit TRIES
+  ${For} $R4 1 ${TRIES}
+    Sleep 500
+    !insertmacro isAppRunning
+    ${IfThen} $R1 == 0 ${|} ${ExitFor} ${|}
+  ${Next}
 !macroend
 
 ; Sets $R1 to 1 when IMAGE is running. CSV rows start with a quote; "INFO: No tasks" does not.

@@ -32,6 +32,8 @@ foreach ($generated in 'native-host.exe', 'native-host.cmd', 'desktop-launch.jso
 if (Test-Path vendor\yt-dlp.exe) {
     New-Item -ItemType Directory (Join-Path $app 'vendor') | Out-Null
     Copy-Item vendor\yt-dlp.exe, vendor\*.txt (Join-Path $app 'vendor')
+} else {
+    Write-Warning "vendor\yt-dlp.exe not found $([char]0x2014) the legacy watch-URL resolver will be unavailable in this build."  # ASCII source: PS 5.1 reads BOM-less UTF-8 as ANSI
 }
 
 # The bundled runtime's npm on Windows, so ffmpeg-static's install script fetches the win32 ffmpeg.exe.
