@@ -209,24 +209,40 @@ public partial class App : Application
             await _mainCreated.Task;
             ShowMain();
         }
+        // An owner can close while its call waits on the gate or while its dialog is open; either way the gate must not stay held.
+        var ownerClosed = false;
+        ContentDialog? dialog = null;
+        void OnOwnerClosed(object sender, WindowEventArgs e)
+        {
+            ownerClosed = true;
+            dialog?.Hide();
+        }
+        if (owner is not null) owner.Closed += OnOwnerClosed;
         await _dialogGate.WaitAsync();
         try
         {
+            if (ownerClosed) return ContentDialogResult.None;
             var root = (FrameworkElement)(owner ?? _main!).Content;
             if (root.XamlRoot is null)
             {
+                // A secondary window is loaded by the time it prompts; a null root means it is gone.
+                if (owner is not null) return ContentDialogResult.None;
                 var loaded = new TaskCompletionSource();
                 root.Loaded += (_, _) => loaded.TrySetResult();
                 await loaded.Task;
             }
-            var dialog = new ContentDialog
+            dialog = new ContentDialog
             {
                 Title = title, Content = message, CloseButtonText = close, PrimaryButtonText = primary ?? "", SecondaryButtonText = secondary ?? "",
                 DefaultButton = primary is null ? ContentDialogButton.Close : ContentDialogButton.Primary, XamlRoot = root.XamlRoot, RequestedTheme = root.RequestedTheme,
             };
             return await dialog.ShowAsync();
         }
-        finally { _dialogGate.Release(); }
+        finally
+        {
+            if (owner is not null) owner.Closed -= OnOwnerClosed;
+            _dialogGate.Release();
+        }
     }
 
     private static async Task RunUpdateTimerAsync()

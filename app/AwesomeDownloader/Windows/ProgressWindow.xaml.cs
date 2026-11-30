@@ -382,7 +382,8 @@ public sealed partial class ProgressWindow : Window
             var choice = await App.Current.ShowDialogAsync("Close download window",
                 "What would you like to do?\n\nMinimize keeps the download running. Cancel download stops it and closes this window.",
                 "", "Minimize", "Cancel download", this);
-            if (_closed) return;
+            // None also means the owner closed before or while the dialog showed: do nothing then.
+            if (_closed || _closing) return;
             if (choice != ContentDialogResult.Secondary)
             {
                 (AppWindow.Presenter as OverlappedPresenter)?.Minimize();
