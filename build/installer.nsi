@@ -223,6 +223,7 @@ Section "Install"
   ; Drops everything an earlier build installed (app\node_modules, core, sidecar, desktop, runtime\node.exe and npm).
   RMDir /r "$INSTDIR\app"
   RMDir /r "$INSTDIR\runtime"
+  RMDir /r "$INSTDIR\licenses"
   File /r "${STAGING_DIR}\*.*"
   WriteUninstaller "$INSTDIR\${UNINSTALLER}"
 
