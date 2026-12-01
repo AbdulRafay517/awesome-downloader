@@ -29,6 +29,9 @@ public sealed class BackendHost : IAsyncDisposable
     private readonly TaskCompletionSource _uiReady = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly SemaphoreSlim _scanLock = new(1, 1);
     private readonly object _gate = new();
+    // Serializes snapshot build + delivery so an older snapshot can never reach subscribers after a newer one. Taken before
+    // the engine's and this host's _gate, never while holding them (the engine raises Changed outside its lock).
+    private readonly object _raiseGate = new();
     private Bridge? _bridge;
     private SidecarError? _pendingError;
     private IReadOnlyList<BrowserInfo> _browsers = [];
@@ -241,8 +244,11 @@ public sealed class BackendHost : IAsyncDisposable
     private void RaiseChanged()
     {
         if (Changed is null) return;
-        try { Raise(Changed, SnapshotJson().Deserialize<Snapshot>(Json)!); }
-        catch (Exception e) { Trace.TraceError("BackendHost could not build a snapshot: " + e); }
+        lock (_raiseGate)
+        {
+            try { Raise(Changed, SnapshotJson().Deserialize<Snapshot>(Json)!); }
+            catch (Exception e) { Trace.TraceError("BackendHost could not build a snapshot: " + e); }
+        }
     }
 
     // A throwing subscriber is traced, never propagated, and never starves the others.

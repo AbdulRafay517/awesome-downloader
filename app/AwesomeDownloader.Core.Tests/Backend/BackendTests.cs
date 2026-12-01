@@ -225,6 +225,26 @@ public sealed class BackendTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task ConcurrentChangesDeliverTheFinalSnapshotLast()
+    {
+        var host = await Start();
+        Snapshot? last = null;
+        // A slow first subscriber widens the window in which an older snapshot could overtake a newer one.
+        host.Changed += _ => Thread.Sleep(Random.Shared.Next(2) * 20);
+        host.Changed += snapshot => Volatile.Write(ref last, snapshot);
+
+        for (var round = 0; round < 5; round++)
+        {
+            await Task.WhenAll(Enumerable.Range(1, 8).Select(i => Task.Run(async () =>
+            {
+                for (var j = 0; j < 4; j++) await host.CallAsync("settings", new { speedLimitKbps = round * 100 + i * 10 + j }, Ct);
+            }, Ct)));
+            var final = await host.CallAsync<Snapshot>("snapshot", null, Ct);
+            Assert.Equal(final.Settings.SpeedLimitKbps, Volatile.Read(ref last)!.Settings.SpeedLimitKbps);
+        }
+    }
+
+    [Fact]
     public async Task PortInUseReportsErrorAndContinues()
     {
         var held = new TcpListener(IPAddress.Loopback, 0);
