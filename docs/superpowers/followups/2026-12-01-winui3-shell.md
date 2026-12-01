@@ -217,9 +217,9 @@ Fix these opportunistically. None of them blocks a merge.
 - [ ] **`fetch-node.ps1`:**
   - a partial expand leaves a `build\node-v…` dir behind;
   - `build/runtime.zip` isn't gitignored.
-- [ ] **CI:**
-  - `npm ci` is flaky on the `ffmpeg-static` download (GitHub status 618); add an npm cache or a retry;
-  - the installer job runs a redundant `npm ci` / setup-node.
+- [x] **CI:**
+  - `npm ci` was flaky on the `ffmpeg-static` download (GitHub status 618). It now retries up to 3 times in `test.yml`, `release.yml` and `package.ps1`. An npm cache wouldn't help, because the ffmpeg download happens in the install script, not from the npm registry.
+  - The installer job no longer runs the redundant root `npm ci` / setup-node. Its test runs on `build\runtime\node.exe`.
 
 ### Test gaps
 - [ ] **Sidecar:**
