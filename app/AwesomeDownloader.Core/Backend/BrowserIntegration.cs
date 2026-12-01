@@ -282,15 +282,20 @@ public static partial class BrowserIntegration
         catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException) { return true; }
     }
 
-    internal static void CopyTree(string src, string dst, Func<string, string, bool>? filter = null)
+    // bestEffort: a file that cannot be written (e.g. a running native-host.exe) is traced and skipped; the next start retries.
+    internal static void CopyTree(string src, string dst, Func<string, string, bool>? filter = null, bool bestEffort = false)
     {
         Directory.CreateDirectory(dst);
         foreach (var file in Directory.GetFiles(src))
         {
             var target = Path.Combine(dst, Path.GetFileName(file));
-            if (filter?.Invoke(file, target) ?? true) File.Copy(file, target, overwrite: true);
+            try { if (filter?.Invoke(file, target) ?? true) File.Copy(file, target, overwrite: true); }
+            catch (Exception e) when (bestEffort && e is IOException or UnauthorizedAccessException)
+            {
+                Trace.TraceWarning($"Could not update {target}; keeping the existing file: {e.Message}");
+            }
         }
-        foreach (var dir in Directory.GetDirectories(src)) CopyTree(dir, Path.Combine(dst, Path.GetFileName(dir)), filter);
+        foreach (var dir in Directory.GetDirectories(src)) CopyTree(dir, Path.Combine(dst, Path.GetFileName(dir)), filter, bestEffort);
     }
 
     private static JsonNode? Get(JsonNode? node, string key) => node is JsonObject o ? o[key] : null;

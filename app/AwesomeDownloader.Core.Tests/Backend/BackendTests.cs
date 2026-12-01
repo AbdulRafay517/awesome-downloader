@@ -30,11 +30,12 @@ public sealed class BackendTests : IAsyncDisposable
         try { Directory.Delete(_root, true); } catch (IOException) { }
     }
 
-    private async Task<BackendHost> Start(bool importLegacy = false, int port = 0, ToolPaths? tools = null)
+    private async Task<BackendHost> Start(bool importLegacy = false, int port = 0, ToolPaths? tools = null, bool packaged = false)
     {
         var resources = Path.Combine(_root, "resources");
         Directory.CreateDirectory(Path.Combine(resources, "extension"));
-        var host = await BackendHost.StartAsync(new BackendOptions(DataDir, Path.Combine(_root, "dl"), @"C:\Apps\AwesomeDownloader.exe", false,
+        Directory.CreateDirectory(Path.Combine(resources, "integration"));
+        var host = await BackendHost.StartAsync(new BackendOptions(DataDir, Path.Combine(_root, "dl"), @"C:\Apps\AwesomeDownloader.exe", packaged,
             resources, tools ?? Tools, port, importLegacy, Path.Combine(_root, "local"), Roaming) { RegistryRoot = _registryRoot });
         _cleanup.Add(host);
         return host;
@@ -242,6 +243,27 @@ public sealed class BackendTests : IAsyncDisposable
             var final = await host.CallAsync<Snapshot>("snapshot", null, Ct);
             Assert.Equal(final.Settings.SpeedLimitKbps, Volatile.Read(ref last)!.Settings.SpeedLimitKbps);
         }
+    }
+
+    [Fact]
+    public async Task StartsWhenARunningConnectorLocksNativeHost()
+    {
+        var installed = Path.Combine(DataDir, "BrowserIntegration", "integration");
+        Directory.CreateDirectory(installed);
+        File.WriteAllText(Path.Combine(installed, "native-host.exe"), "old");
+        File.WriteAllText(Path.Combine(installed, "other.txt"), "old");
+        Directory.CreateDirectory(Path.Combine(_root, "resources", "integration"));
+        File.WriteAllText(Path.Combine(_root, "resources", "integration", "native-host.exe"), "new");
+        File.WriteAllText(Path.Combine(_root, "resources", "integration", "other.txt"), "new");
+
+        // Like a running executable: readable, but not writable or deletable.
+        using (new FileStream(Path.Combine(installed, "native-host.exe"), FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            var host = await Start(packaged: true);
+            Assert.NotNull((await host.CallAsync<Snapshot>("snapshot", null, Ct)).Integration);
+        }
+        Assert.Equal("new", File.ReadAllText(Path.Combine(installed, "other.txt")));
+        Assert.Equal("old", File.ReadAllText(Path.Combine(installed, "native-host.exe")));
     }
 
     [Fact]

@@ -75,8 +75,9 @@ public sealed class BackendHost : IAsyncDisposable
             if (o.Packaged)
             {
                 BrowserIntegration.CopyTree(Path.Combine(o.ResourcesRoot, "extension"), Path.Combine(integrationRoot, "extension"));
-                // Windows locks a running connector: leave an identical one untouched.
-                BrowserIntegration.CopyTree(Path.Combine(o.ResourcesRoot, "integration"), Path.Combine(integrationRoot, "integration"), BrowserIntegration.CopyIfChanged);
+                // Windows locks a running connector: leave an identical one untouched, and keep a locked outdated one until next start.
+                BrowserIntegration.CopyTree(Path.Combine(o.ResourcesRoot, "integration"), Path.Combine(integrationRoot, "integration"), BrowserIntegration.CopyIfChanged,
+                    bestEffort: true);
             }
             Directory.CreateDirectory(Path.Combine(integrationRoot, "integration"));
             await File.WriteAllTextAsync(Path.Combine(integrationRoot, "integration", "desktop-launch.json"),
