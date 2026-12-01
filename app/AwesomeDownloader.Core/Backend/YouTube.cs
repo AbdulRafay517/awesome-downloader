@@ -18,9 +18,9 @@ public static partial class YouTube
         return VideoId().IsMatch(id ?? "") ? "https://www.youtube.com/watch?v=" + id : null;
     }
 
-    [GeneratedRegex("^/(shorts|embed)/([^/]+)$")]
+    [GeneratedRegex(@"^/(shorts|embed)/([^/]+)\z")]
     private static partial Regex ShortOrEmbed();
 
-    [GeneratedRegex("^[A-Za-z0-9_-]{11}$")]
+    [GeneratedRegex(@"^[A-Za-z0-9_-]{11}\z")]
     private static partial Regex VideoId();
 }

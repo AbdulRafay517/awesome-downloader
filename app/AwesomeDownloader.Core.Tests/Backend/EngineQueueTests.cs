@@ -186,4 +186,68 @@ public sealed class EngineQueueTests
         Assert.Equal("existing", await File.ReadAllTextAsync(Path.Combine(f.DownloadsDir, "file.bin"), Ct));
         Assert.Equal("file (1).bin", d.Filename);
     }
+
+    [Fact]
+    public async Task CancelRacingQueueNeverResurrectsCancelledDownloads()
+    {
+        await using var f = await StartAsync();
+        await f.Engine.UpdateSettingsAsync(Json(new { maxConcurrent = 1 }));
+        var ids = await f.Engine.AddAsync(Json(new { urls = Enumerable.Range(0, 12).Select(i => $"{f.Url}/f{i}.bin").ToArray() }));
+        var cancelled = ids.Where((_, i) => i % 2 == 1).ToList();
+        // Cancel queued downloads while earlier ones finish and Tick hands out the single slot.
+        await Task.WhenAll(cancelled.Select(async (id, i) => { await Task.Delay(i * 25, Ct); await f.Engine.ActionAsync(id, "cancel"); }));
+        var kept = ids.Except(cancelled).Select(id => Find(f, id)).ToList();
+        await Until(() => kept.All(Finished), 30000);
+        await Task.Delay(150, Ct);
+        Assert.All(kept, d => Assert.True(d.Status == "complete", d.Error));
+        Assert.All(cancelled.Select(id => Find(f, id)), d => { Assert.Equal("cancelled", d.Status); Assert.Null(d.Path); });
+        Assert.Equal(kept.Count, Directory.GetFiles(f.DownloadsDir).Length);
+    }
+
+    [Fact]
+    public async Task YoutubeFormatRejectsTrailingNewline()
+    {
+        await using var f = await StartAsync();
+        var e = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            f.Engine.AddAsync(Json(new { url = "https://www.youtube.com/watch?v=aaaaaaaaaaa", youtubeFormat = "best\n", queueOnly = true })));
+        Assert.Equal("Invalid YouTube format.", e.Message);
+        Assert.Empty(f.Engine.Downloads);
+    }
+
+    [Fact]
+    public async Task OutputSkipsDirectoryWithTheSameName()
+    {
+        await using var f = await StartAsync();
+        Directory.CreateDirectory(Path.Combine(f.DownloadsDir, "file.bin"));
+        var d = Find(f, (await f.Engine.AddAsync(Json(new { url = f.Url + "/file.bin" })))[0]);
+        await Until(() => Finished(d));
+        Assert.True(d.Status == "complete", d.Error);
+        Assert.Equal("file (1).bin", d.Filename);
+    }
+
+    [Fact]
+    public async Task ThrowingChangedSubscriberDoesNotStopOthersOrEngine()
+    {
+        await using var f = await StartAsync();
+        var calls = 0;
+        f.Engine.Changed += () => throw new InvalidOperationException("subscriber bug");
+        f.Engine.Changed += () => Interlocked.Increment(ref calls);
+        var d = Find(f, (await f.Engine.AddAsync(Json(new { url = f.Url + "/file.bin" })))[0]);
+        await Until(() => Finished(d));
+        Assert.True(d.Status == "complete", d.Error);
+        Assert.True(calls > 0);
+    }
+
+    [Fact]
+    public async Task InvalidStoredSettingsReportHistoryLoadFailure()
+    {
+        var root = Directory.CreateTempSubdirectory("awesome-download-test-").FullName;
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(root, "downloads.json"), """{"version":1,"settings":{"maxConcurrent":99},"downloads":[]}""", Ct);
+            var e = await Assert.ThrowsAsync<InvalidOperationException>(() => DownloadEngine.StartAsync(root, Path.Combine(root, "dl"), Tools));
+            Assert.Equal("Could not load download history: Invalid maxConcurrent.", e.Message);
+        }
+        finally { Directory.Delete(root, true); }
+    }
 }

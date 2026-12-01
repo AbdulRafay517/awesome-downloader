@@ -6,8 +6,6 @@ using System.Text.RegularExpressions;
 
 namespace AwesomeDownloader.Core.Backend;
 
-public sealed record StreamProgress(int Completed, int Total, double? EstimatedBytes);
-
 // A transfer failure; Retryable=false means another attempt cannot fix it (JS `failure()`).
 public sealed class TransferException(string message, bool retryable = false, TimeSpan? retryDelay = null, int? httpStatus = null) : Exception(message)
 {
@@ -16,6 +14,7 @@ public sealed class TransferException(string message, bool retryable = false, Ti
     public int? HttpStatus { get; } = httpStatus;
 }
 
+// .NET `$` also matches before a trailing newline; validation regexes use `\z` to match JS `$`.
 // Concurrency rule: every write to DownloadState/SegmentState, _downloads, _settings, _jobs and the rate
 // limiter happens under _gate. Snapshot() and persistence copy the state under _gate and serialize the copy.
 // A job's worker is the only writer of its own counters, so it may read them without the lock. I/O and event
@@ -62,7 +61,9 @@ public sealed partial class DownloadEngine : IAsyncDisposable
     {
         Directory.CreateDirectory(Path.Combine(dataDirectory, "parts"));
         var (settings, downloads) = await HistoryStore.LoadAsync(Path.Combine(dataDirectory, "downloads.json"));
-        var validated = EngineSettings.Validate(EngineSettings.Defaults(downloadDirectory), settings ?? EmptyObject);
+        EngineSettings validated;
+        try { validated = EngineSettings.Validate(EngineSettings.Defaults(downloadDirectory), settings ?? EmptyObject); }
+        catch (InvalidOperationException e) { throw new InvalidOperationException($"Could not load download history: {e.Message}", e); }
         var engine = new DownloadEngine(dataDirectory, tools, tick ?? TimeSpan.FromMilliseconds(500), validated, downloads);
         engine.Tick();
         return engine;
@@ -220,6 +221,8 @@ public sealed partial class DownloadEngine : IAsyncDisposable
         var when = ParseWhen(Prop(p, "scheduledAt"));
         lock (_gate)
         {
+            // Re-check: a concurrent cancel or confirmation may have won since the first check.
+            if (!d.NeedsReview || _jobs.ContainsKey(d.Id)) throw new InvalidOperationException("This download is not waiting for confirmation.");
             if (Str(p, "filename") is { Length: > 0 } filename)
             {
                 d.ExplicitFilename |= filename != d.Filename;
@@ -246,14 +249,21 @@ public sealed partial class DownloadEngine : IAsyncDisposable
         if (!Actions.Contains(action)) throw new InvalidOperationException("Unknown download action.");
         if (action is "pause" or "cancel" or "remove")
         {
-            (CancellationTokenSource Cts, Task Task)? job;
-            lock (_gate) job = _jobs.TryGetValue(id, out var j) ? j : null;
-            if (job is { } running) { await running.Cts.CancelAsync(); await running.Task; }
-            lock (_gate)
+            // Stop any job, then mutate under the same lock that proves no job exists, so Tick cannot start one in between.
+            while (true)
             {
-                if (action == "pause" && d.Status != "complete") d.Status = "paused";
-                if (action == "cancel" && d.Status != "complete") { d.Status = "cancelled"; d.NeedsReview = false; }
-                if (action == "remove") _downloads.Remove(d);
+                (CancellationTokenSource Cts, Task Task) job;
+                lock (_gate)
+                {
+                    if (!_jobs.TryGetValue(id, out job))
+                    {
+                        if (action == "pause" && d.Status != "complete") d.Status = "paused";
+                        if (action == "cancel" && d.Status != "complete") { d.Status = "cancelled"; d.NeedsReview = false; }
+                        if (action == "remove") _downloads.Remove(d);
+                        break;
+                    }
+                }
+                await StopAsync(job);
             }
             if (action != "pause")
             {
@@ -279,6 +289,13 @@ public sealed partial class DownloadEngine : IAsyncDisposable
     }
 
     private bool IsRunning(string id) { lock (_gate) return _jobs.ContainsKey(id); }
+
+    private static async Task StopAsync((CancellationTokenSource Cts, Task Task) job)
+    {
+        try { await job.Cts.CancelAsync(); }
+        catch (ObjectDisposedException) { /* The job already finished and disposed its token source. */ }
+        await job.Task;
+    }
 
     private void Tick()
     {
@@ -333,6 +350,7 @@ public sealed partial class DownloadEngine : IAsyncDisposable
             _jobs.Remove(d.Id);
             _speedSamples.Remove(d.Id);
             if (_jobs.Count == 0) _rateNext = 0;
+            cts.Dispose();
         }
         RaiseChanged();
         Tick();
@@ -545,7 +563,8 @@ public sealed partial class DownloadEngine : IAsyncDisposable
         {
             destination = Path.Combine(d.Directory, n == 0 ? d.Filename : $"{stem} ({n}){ext}");
             try { output = new FileStream(destination, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, true); }
-            catch (IOException) when (File.Exists(destination)) { }
+            // A file or a directory at the candidate name means it is taken (JS EEXIST); Windows reports a directory as access denied.
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException && Path.Exists(destination)) { }
         }
         if (output is null) throw new InvalidOperationException("Could not choose a free output filename.");
         var complete = false;
@@ -593,8 +612,7 @@ public sealed partial class DownloadEngine : IAsyncDisposable
         List<(CancellationTokenSource Cts, Task Task)> jobs;
         lock (_gate) { _closing = true; jobs = [.. _jobs.Values]; }
         await _timer.DisposeAsync();
-        foreach (var job in jobs) await job.Cts.CancelAsync();
-        await Task.WhenAll(jobs.Select(j => j.Task));
+        await Task.WhenAll(jobs.Select(StopAsync));
         await PersistAsync();
     }
 
@@ -630,18 +648,18 @@ public sealed partial class DownloadEngine : IAsyncDisposable
         _ => throw new InvalidOperationException("Invalid scheduled time."),
     };
 
-    [GeneratedRegex(@"\.m3u8(?:[?#]|$)", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"\.m3u8(?:[?#]|\z)", RegexOptions.IgnoreCase)]
     private static partial Regex HlsRe();
 
-    [GeneratedRegex(@"\.mpd(?:[?#]|$)", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"\.mpd(?:[?#]|\z)", RegexOptions.IgnoreCase)]
     private static partial Regex MpdRe();
 
-    [GeneratedRegex(@"^(?:audio:)?[A-Za-z0-9_-]+(?:\+[A-Za-z0-9_-]+)?$")]
+    [GeneratedRegex(@"^(?:audio:)?[A-Za-z0-9_-]+(?:\+[A-Za-z0-9_-]+)?\z")]
     private static partial Regex YoutubeFormatRe();
 
-    [GeneratedRegex(@"^bytes ([0-9]+)-([0-9]+)/([0-9]+)$")]
+    [GeneratedRegex(@"^bytes ([0-9]+)-([0-9]+)/([0-9]+)\z")]
     private static partial Regex ContentRangeRe();
 
-    [GeneratedRegex("^[0-9]+$")]
+    [GeneratedRegex(@"^[0-9]+\z")]
     private static partial Regex DigitsRe();
 }
