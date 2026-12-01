@@ -31,10 +31,10 @@ public sealed class EngineFixture : IAsyncDisposable
         _server = TestServer.Start(Handle);
     }
 
-    public static async Task<EngineFixture> StartAsync(bool slow = false, Func<TestRequest, TestResponse, Task<bool>>? intercept = null)
+    public static async Task<EngineFixture> StartAsync(bool slow = false, Func<TestRequest, TestResponse, Task<bool>>? intercept = null, ToolPaths? tools = null)
     {
         var f = new EngineFixture(slow, intercept);
-        f.Engine = await DownloadEngine.StartAsync(f.StateDir, f.DownloadsDir, Tools, Tick);
+        f.Engine = await DownloadEngine.StartAsync(f.StateDir, f.DownloadsDir, tools ?? Tools, Tick);
         return f;
     }
 

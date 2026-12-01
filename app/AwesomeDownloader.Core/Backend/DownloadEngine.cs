@@ -373,12 +373,14 @@ public sealed partial class DownloadEngine : IAsyncDisposable
     {
         lock (_gate) { d.Status = "probing"; d.Error = null; d.Notice = null; }
         RaiseChanged();
-        // Dispatch point: Task 5 adds HLS and paired tracks, Task 6 adds YouTube and SABR.
-        if (YouTube.YoutubeUrl(d.Url) is not null || HlsRe().IsMatch(d.Url) || d.AudioUrl is not null) throw NotYetSupported();
+        // Dispatch point: Task 6 adds YouTube and SABR.
+        if (YouTube.YoutubeUrl(d.Url) is not null) throw NotYetSupported();
         var headers = Http.CleanHeaders(d.Headers);
+        if (HlsRe().IsMatch(d.Url)) { await RunHlsAsync(d, headers, ct); return; }
+        if (d.AudioUrl is not null) { await RunPairedTracksAsync(d, headers, ct); return; }
         var info = await Http.ProbeAsync(d.Url, headers, ct);
         var mime = info.Headers.GetValueOrDefault("content-type") ?? "";
-        if (mime.Contains("mpegurl", StringComparison.OrdinalIgnoreCase)) throw NotYetSupported();
+        if (mime.Contains("mpegurl", StringComparison.OrdinalIgnoreCase)) { await RunHlsAsync(d, headers, ct); return; }
         if (mime.Contains("dash+xml", StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("DASH streams need a muxing engine, which is not included yet.");
         var dir = Path.Combine(_partsDirectory, d.Id);
         bool reset;
@@ -480,8 +482,17 @@ public sealed partial class DownloadEngine : IAsyncDisposable
             files ??= [.. d.Segments.Select((_, i) => Path.Combine(dir, $"{i}.part"))];
         }
         RaiseChanged();
-        // ponytail: Task 5 adds output conversion (mux.mjs convertMedia).
-        if (d.OutputFormat is not null && !converted) throw NotYetSupported();
+        if (d.OutputFormat is { } format && !converted)
+        {
+            var result = await Media.ConvertMediaAsync(Tools.Ffmpeg, dir, files, format, ct);
+            lock (_gate)
+            {
+                d.Filename = Names.SafeFilename(ExtensionRe().Replace(d.Filename, "") + "." + format);
+                if (!d.ExplicitCategory) d.Category = format == "mp3" ? "Audio" : "Video";
+            }
+            await AssembleAsync(d, dir, ct, [result], true);
+            return;
+        }
         Directory.CreateDirectory(d.Directory);
         // Exclusive creation prevents collision with user files or another download.
         FileStream? output = null;
@@ -545,7 +556,7 @@ public sealed partial class DownloadEngine : IAsyncDisposable
         await PersistAsync();
     }
 
-    // ponytail: placeholder until Tasks 5/6 port HLS, paired tracks, conversion and YouTube.
+    // ponytail: placeholder until Task 6 ports YouTube.
     private static InvalidOperationException NotYetSupported() => new("This download type is not supported yet.");
 
     private static void DeleteDirectory(string dir) { if (Directory.Exists(dir)) Directory.Delete(dir, true); }
