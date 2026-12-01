@@ -6,7 +6,7 @@
     xmlns:local="using:AwesomeDownloader"
     Title="Scheduler">
     <!-- renderer #scheduler-dialog. -->
-    <Grid Background="#F0F0F0" RequestedTheme="Light" Padding="12,8" RowSpacing="8">
+    <Grid Padding="12,8" RowSpacing="8">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
@@ -16,7 +16,7 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
         <TextBlock Text="Scheduled downloads" FontWeight="SemiBold" />
-        <Border Grid.Row="1" Background="White" BorderBrush="#A0A0A0" BorderThickness="1">
+        <Border Grid.Row="1" Background="{ThemeResource LayerFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
             <Grid>
                 <ListView x:Name="Scheduled" SelectionMode="None" AutomationProperties.Name="Scheduled downloads">
                     <ListView.ItemTemplate>
@@ -32,10 +32,10 @@
                         </DataTemplate>
                     </ListView.ItemTemplate>
                 </ListView>
-                <TextBlock x:Name="Empty" Text="No scheduled downloads." Foreground="#555555" FontSize="12" Margin="8" />
+                <TextBlock x:Name="Empty" Text="No scheduled downloads." Foreground="{ThemeResource TextFillColorSecondaryBrush}" FontSize="12" Margin="8" />
             </Grid>
         </Border>
-        <TextBlock Grid.Row="2" Foreground="#555555" FontSize="12" TextWrapping="Wrap"
+        <TextBlock Grid.Row="2" Foreground="{ThemeResource TextFillColorSecondaryBrush}" FontSize="12" TextWrapping="Wrap"
                    Text="Scheduled downloads start at the chosen local time while this app is running. Start Queue starts paused and scheduled downloads immediately. Stop Queue pauses active and waiting downloads." />
         <StackPanel Grid.Row="3" Orientation="Horizontal" Spacing="8">
             <Button Content="Add scheduled download…" Click="OnNew" />

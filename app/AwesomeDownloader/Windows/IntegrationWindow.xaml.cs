@@ -24,6 +24,7 @@ public sealed partial class IntegrationWindow : Window
     {
         InitializeComponent();
         AppWindow.SetIcon(AppPaths.IconPath);
+        WindowChrome.Apply(this);
         WindowSizing.Apply(this, 700, 620, 620, 480);
         // renderer setupPoll: refresh every 3 s while the window is open.
         _poll = DispatcherQueue.CreateTimer();
@@ -92,7 +93,7 @@ public sealed partial class IntegrationWindow : Window
             };
         var copy = new StackPanel { Spacing = 3, VerticalAlignment = VerticalAlignment.Center };
         copy.Children.Add(new TextBlock { Text = b.Name, FontSize = 13, FontWeight = FontWeights.SemiBold });
-        copy.Children.Add(new TextBlock { Text = subtitle, Foreground = Brush(0x68737D), TextTrimming = TextTrimming.CharacterEllipsis });
+        copy.Children.Add(new TextBlock { Text = subtitle, Foreground = Brush("TextFillColorSecondaryBrush"), TextTrimming = TextTrimming.CharacterEllipsis });
         var status = Pill(label, tone);
         status.VerticalAlignment = VerticalAlignment.Center;
         var content = new Grid { ColumnSpacing = 11 };
@@ -107,7 +108,7 @@ public sealed partial class IntegrationWindow : Window
         var card = new Button
         {
             Content = content, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
-            MinHeight = 68, Padding = new Thickness(12, 11, 12, 11), Background = Brush(0xFFFFFF), BorderBrush = Brush(0xD3D8DC), CornerRadius = new CornerRadius(6),
+            MinHeight = 68, Padding = new Thickness(12, 11, 12, 11), Background = Brush("CardBackgroundFillColorDefaultBrush"), BorderBrush = Brush("CardStrokeColorDefaultBrush"), CornerRadius = new CornerRadius(6),
         };
         AutomationProperties.SetName(card, $"{b.Name}, {label}");
         card.Click += (_, _) => ShowDetail(b.Name);
@@ -120,10 +121,10 @@ public sealed partial class IntegrationWindow : Window
         var frame = new Grid { Width = 38, Height = 38 };
         var monogram = new Border
         {
-            Width = 34, Height = 34, CornerRadius = new CornerRadius(17), Background = Brush(0xE5E9ED),
+            Width = 34, Height = 34, CornerRadius = new CornerRadius(17), Background = Brush("ControlFillColorSecondaryBrush"),
             Child = new TextBlock
             {
-                Text = b.Name[..1], FontSize = 18, FontWeight = FontWeights.SemiBold, Foreground = Brush(0x43515E),
+                Text = b.Name[..1], FontSize = 18, FontWeight = FontWeights.SemiBold, Foreground = Brush("TextFillColorSecondaryBrush"),
                 HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
             },
         };
@@ -140,21 +141,21 @@ public sealed partial class IntegrationWindow : Window
 
     private static Border Pill(string label, string tone)
     {
-        var (fg, bg, border) = tone switch
+        var (fg, bg) = tone switch
         {
-            "connected" => (0x23653Du, 0xEAF6EEu, 0xB8DDC5u),
-            "setup" => (0x76540Eu, 0xFFF5DAu, 0xE7CC86u),
-            _ => (0x677078u, 0xF0F1F2u, 0xD3D6D8u),
+            "connected" => ("SystemFillColorSuccessBrush", "SystemFillColorSuccessBackgroundBrush"),
+            "setup" => ("SystemFillColorCautionBrush", "SystemFillColorCautionBackgroundBrush"),
+            _ => ("TextFillColorSecondaryBrush", "SystemFillColorSolidNeutralBackgroundBrush"),
         };
         return new Border
         {
             CornerRadius = new CornerRadius(9), BorderThickness = new Thickness(1), Padding = new Thickness(7, 2, 7, 2),
-            Background = Brush(bg), BorderBrush = Brush(border),
+            Background = Brush(bg), BorderBrush = Brush("CardStrokeColorDefaultBrush"),
             Child = new TextBlock { Text = label, FontSize = 10, FontWeight = FontWeights.SemiBold, Foreground = Brush(fg) },
         };
     }
 
-    private static SolidColorBrush Brush(uint rgb) => new(ColorHelper.FromArgb(0xFF, (byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb));
+    private static Brush Brush(string key) => WindowChrome.Brush(key);
 
     private void ShowDetail(string name)
     {

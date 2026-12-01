@@ -4,7 +4,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="using:AwesomeDownloader">
-    <Grid x:Name="Root" Background="#F0F0F0" RequestedTheme="Light" Padding="12,8">
+    <Grid x:Name="Root" Padding="12,8">
         <!-- Review mode: renderer #add-dialog as openReview shows it (no paste, no schedule). -->
         <Grid x:Name="ReviewPanel" RowSpacing="8" Visibility="Collapsed">
             <Grid.RowDefinitions>
@@ -43,7 +43,7 @@
             <CheckBox x:Name="RememberCategory" Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="2" Content="Remember this folder for the selected category" IsEnabled="False" />
             <TextBlock Grid.Row="5" Text="Description:" VerticalAlignment="Center" />
             <TextBox x:Name="ReviewDescription" Grid.Row="5" Grid.Column="1" Grid.ColumnSpan="2" MaxLength="1000" />
-            <TextBlock x:Name="ReviewError" Grid.Row="6" Grid.ColumnSpan="3" Foreground="#B00020" TextWrapping="Wrap" Visibility="Collapsed" />
+            <TextBlock x:Name="ReviewError" Grid.Row="6" Grid.ColumnSpan="3" Foreground="{ThemeResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Visibility="Collapsed" />
             <StackPanel Grid.Row="8" Grid.ColumnSpan="3" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
                 <Button x:Name="ReviewLater" Content="Download Later" Click="OnReviewLater" />
                 <Button x:Name="ReviewStart" Content="Start Download" Style="{StaticResource AccentButtonStyle}" Click="OnReviewStart" />
@@ -79,14 +79,14 @@
                 </Grid>
                 <StackPanel x:Name="SpeedPanel" Spacing="6" Visibility="Collapsed">
                     <NumberBox x:Name="SpeedLimit" Header="Global speed limit (KB/s):" Minimum="0" Maximum="10000000" SpinButtonPlacementMode="Inline" HorizontalAlignment="Left" Width="220" />
-                    <TextBlock Text="Applies to all downloads. Enter 0 for unlimited speed." Foreground="#555" />
+                    <TextBlock Text="Applies to all downloads. Enter 0 for unlimited speed." Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                     <Button Content="Apply" Click="OnApplySpeed" />
-                    <TextBlock x:Name="SpeedError" Foreground="#B00020" TextWrapping="Wrap" Visibility="Collapsed" />
+                    <TextBlock x:Name="SpeedError" Foreground="{ThemeResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Visibility="Collapsed" />
                 </StackPanel>
                 <StackPanel x:Name="CompletionPanel" Spacing="6" Visibility="Collapsed">
                     <CheckBox x:Name="NotifyComplete" Content="Show a Windows notification when a download completes" />
                     <CheckBox x:Name="RevealComplete" Content="Open the download folder on completion" />
-                    <TextBlock Text="These options apply to all downloads." Foreground="#555" />
+                    <TextBlock Text="These options apply to all downloads." Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                     <StackPanel Orientation="Horizontal" Spacing="6">
                         <Button Content="Apply" Click="OnApplyCompletion" />
                         <TextBlock x:Name="CompletionResult" VerticalAlignment="Center" />
@@ -114,10 +114,10 @@
             </Grid>
             <StackPanel x:Name="ConnectionDetails" Grid.Row="5" Spacing="4">
                 <TextBlock Text="Start positions and download progress by connections" HorizontalAlignment="Center" FontSize="11" />
-                <Border BorderBrush="#8999AD" BorderThickness="1" Background="#E4E4E4" Height="15">
+                <Border BorderBrush="{ThemeResource ControlStrongStrokeColorDefaultBrush}" BorderThickness="1" Background="{ThemeResource ControlFillColorSecondaryBrush}" Height="15">
                     <Grid x:Name="SegmentMap" />
                 </Border>
-                <Border BorderBrush="#999" BorderThickness="1" Background="White" Height="72">
+                <Border BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" Height="72">
                     <ScrollViewer>
                         <StackPanel>
                             <Grid Padding="4,2" ColumnSpacing="8">
@@ -130,7 +130,7 @@
                                 <TextBlock Grid.Column="1" Text="Downloaded" FontSize="11" />
                                 <TextBlock Grid.Column="2" Text="Info" FontSize="11" />
                             </Grid>
-                            <ItemsControl x:Name="SegmentRows" Background="#D4D0D7">
+                            <ItemsControl x:Name="SegmentRows" Background="{ThemeResource SubtleFillColorSecondaryBrush}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate x:DataType="local:SegmentRow">
                                         <Grid Padding="4,1" ColumnSpacing="8">
@@ -149,16 +149,16 @@
                         </StackPanel>
                     </ScrollViewer>
                 </Border>
-                <TextBlock x:Name="SegmentNote" Foreground="#555" FontSize="11" />
+                <TextBlock x:Name="SegmentNote" Foreground="{ThemeResource TextFillColorSecondaryBrush}" FontSize="11" />
             </StackPanel>
-            <TextBlock x:Name="DetailError" Grid.Row="6" Foreground="#B00020" TextWrapping="Wrap" Visibility="Collapsed" />
+            <TextBlock x:Name="DetailError" Grid.Row="6" Foreground="{ThemeResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Visibility="Collapsed" />
             <Button Grid.Row="7" Content="Close" HorizontalAlignment="Right" Click="OnCloseRequested" />
         </Grid>
 
         <!-- Completion mode: renderer completed-panel. -->
         <StackPanel x:Name="CompletePanel" Spacing="6" Visibility="Collapsed">
             <StackPanel Orientation="Horizontal" Spacing="12">
-                <TextBlock Text="✓" FontSize="28" Foreground="#448B55" VerticalAlignment="Center" />
+                <TextBlock Text="✓" FontSize="28" Foreground="{ThemeResource SystemFillColorSuccessBrush}" VerticalAlignment="Center" />
                 <TextBlock x:Name="CompleteSummary" VerticalAlignment="Center" />
             </StackPanel>
             <Grid ColumnSpacing="8" RowSpacing="6">

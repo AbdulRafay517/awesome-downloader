@@ -12,6 +12,7 @@ public sealed partial class OptionsWindow : Window
     {
         InitializeComponent();
         AppWindow.SetIcon(AppPaths.IconPath);
+        WindowChrome.Apply(this);
         WindowSizing.Apply(this, 540, 650, 500, 500);
         Closed += (_, _) => _closed = true;
         if (App.Current.Snapshot?.Settings is not { } settings) return;

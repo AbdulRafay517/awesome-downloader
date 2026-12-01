@@ -342,7 +342,7 @@ public partial class App : Application
             dialog = new ContentDialog
             {
                 Title = title, Content = message, CloseButtonText = close, PrimaryButtonText = primary ?? "", SecondaryButtonText = secondary ?? "",
-                DefaultButton = defaultButton ?? (primary is null ? ContentDialogButton.Close : ContentDialogButton.Primary), XamlRoot = root.XamlRoot, RequestedTheme = root.RequestedTheme,
+                DefaultButton = defaultButton ?? (primary is null ? ContentDialogButton.Close : ContentDialogButton.Primary), XamlRoot = root.XamlRoot,
             };
             return await dialog.ShowAsync();
         }

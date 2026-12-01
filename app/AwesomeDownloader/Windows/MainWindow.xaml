@@ -5,7 +5,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="using:AwesomeDownloader"
     Title="Awesome Downloader">
-    <Grid x:Name="Root" Background="#F0F0F0" RequestedTheme="Light">
+    <Grid x:Name="Root">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -98,17 +98,17 @@
             <AppBarButton x:Name="IntegrationButton" Label="Browser Integration" Icon="World" Click="OnIntegration" />
         </StackPanel>
 
-        <Grid Grid.Row="2" BorderBrush="#AAAAAA" BorderThickness="0,1,0,1">
+        <Grid Grid.Row="2" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,1">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="150" />
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
-            <Grid Background="White" BorderBrush="#AAAAAA" BorderThickness="0,0,1,0">
+            <Grid Background="{ThemeResource LayerFillColorDefaultBrush}" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,1,0">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
-                <TextBlock Text="Categories" Margin="8,4" FontSize="12" Foreground="#555555" />
+                <TextBlock Text="Categories" Margin="8,4" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                 <TreeView x:Name="Tree" Grid.Row="1" SelectionMode="Single" ItemInvoked="OnTreeInvoked">
                     <TreeView.RootNodes>
                         <TreeViewNode x:Name="AllNode" Content="All Downloads" IsExpanded="True">
@@ -134,10 +134,10 @@
                     <RowDefinition Height="*" />
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
-                <ListView x:Name="List" Background="White" SelectionMode="Extended" IsDoubleTapEnabled="True"
+                <ListView x:Name="List" Background="{ThemeResource LayerFillColorDefaultBrush}" SelectionMode="Extended" IsDoubleTapEnabled="True"
                           ItemsSource="{x:Bind Rows}" SelectionChanged="OnSelectionChanged" DoubleTapped="OnRowDoubleTapped">
                     <ListView.Header>
-                        <Grid Padding="12,2" Background="#F0F0F0" BorderBrush="#CCCCCC" BorderThickness="0,0,0,1">
+                        <Grid Padding="12,2" Background="{ThemeResource SubtleFillColorSecondaryBrush}" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,0,1">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" MinWidth="120" />
                                 <ColumnDefinition Width="100" />
@@ -178,7 +178,7 @@
                                         <ColumnDefinition Width="*" />
                                     </Grid.ColumnDefinitions>
                                     <Grid Height="16">
-                                        <Border Width="12" Height="14" BorderBrush="#8FA1B0" BorderThickness="1" Background="#F5FAFF" CornerRadius="0,3,0,0" Visibility="{x:Bind IconFallback, Mode=OneWay}" />
+                                        <Border Width="12" Height="14" BorderBrush="{ThemeResource ControlStrongStrokeColorDefaultBrush}" BorderThickness="1" Background="{ThemeResource ControlFillColorDefaultBrush}" CornerRadius="0,3,0,0" Visibility="{x:Bind IconFallback, Mode=OneWay}" />
                                         <Image Source="{x:Bind Icon, Mode=OneWay}" Width="16" Height="16" />
                                     </Grid>
                                     <TextBlock Grid.Column="1" Text="{x:Bind FileName, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind FileName, Mode=OneWay}" TextTrimming="CharacterEllipsis" />
@@ -192,7 +192,7 @@
                         </DataTemplate>
                     </ListView.ItemTemplate>
                 </ListView>
-                <TextBlock x:Name="EmptyState" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" Foreground="#666666" IsHitTestVisible="False">
+                <TextBlock x:Name="EmptyState" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" IsHitTestVisible="False">
                     <Run x:Name="EmptyMessage" Text="No downloads to display." /><LineBreak /><Run Text="Click Add URL to start a download." />
                 </TextBlock>
                 <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="6" Padding="6,4">

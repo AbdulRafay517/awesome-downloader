@@ -5,7 +5,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     Title="Download File Info">
     <!-- renderer #add-dialog. -->
-    <Grid Background="#F0F0F0" RequestedTheme="Light" Padding="12,6" RowSpacing="4">
+    <Grid Padding="12,6" RowSpacing="4">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -27,7 +27,7 @@
         <TextBlock Text="URL:" VerticalAlignment="Top" Margin="0,6,0,0" />
         <TextBox x:Name="Urls" Grid.Column="1" Grid.ColumnSpan="2" AcceptsReturn="True" TextWrapping="NoWrap" Height="56"
                  IsSpellCheckEnabled="False" PlaceholderText="https://example.com/file.zip" AutomationProperties.Name="URL" />
-        <TextBlock Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Text="Enter one URL per line for a batch download." Foreground="#555555" FontSize="12" />
+        <TextBlock Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Text="Enter one URL per line for a batch download." Foreground="{ThemeResource TextFillColorSecondaryBrush}" FontSize="12" />
         <TextBlock Grid.Row="2" Text="Category:" VerticalAlignment="Center" />
         <ComboBox x:Name="Category" Grid.Row="2" Grid.Column="1" SelectionChanged="OnCategoryChanged" AutomationProperties.Name="Category">
             <x:String>Automatic</x:String>
@@ -52,7 +52,7 @@
             <TimePicker x:Name="ScheduleTime" MinWidth="0" Width="220" AutomationProperties.Name="Start time" />
             <Button Content="×" Click="OnClearSchedule" AutomationProperties.Name="Clear start time" />
         </StackPanel>
-        <TextBlock x:Name="Error" Grid.Row="8" Grid.ColumnSpan="3" Foreground="#B00020" TextWrapping="Wrap" Visibility="Collapsed" />
+        <TextBlock x:Name="Error" Grid.Row="8" Grid.ColumnSpan="3" Foreground="{ThemeResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Visibility="Collapsed" />
         <Grid Grid.Row="10" Grid.ColumnSpan="3" ColumnSpacing="8">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />

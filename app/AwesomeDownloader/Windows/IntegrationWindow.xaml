@@ -5,7 +5,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     Title="Browser integration">
     <!-- renderer #integration-dialog. -->
-    <Grid Background="#F0F0F0" RequestedTheme="Light" Padding="13,10" RowSpacing="8">
+    <Grid Padding="13,10" RowSpacing="8">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -19,7 +19,7 @@
             </Grid.ColumnDefinitions>
             <StackPanel Spacing="2">
                 <TextBlock Text="Choose your browser" FontSize="16" FontWeight="SemiBold" />
-                <TextBlock Text="Awesome Downloader detects the extension separately in every installed browser profile." Foreground="#555555" TextWrapping="Wrap" />
+                <TextBlock Text="Awesome Downloader detects the extension separately in every installed browser profile." Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
             </StackPanel>
             <Button Grid.Column="1" Content="Refresh" VerticalAlignment="Center" Click="OnRefresh" />
         </Grid>
