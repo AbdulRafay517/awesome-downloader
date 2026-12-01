@@ -52,16 +52,11 @@ public static class Media
         using (process)
         {
             onStarted?.Invoke(process.Id);
-            var stderr = TailAsync(process.StandardError);
+            var stderr = TailAsync(process.StandardError, 4096);
             try { await process.WaitForExitAsync(ct); }
             catch (OperationCanceledException)
             {
-                try { process.Kill(entireProcessTree: true); }
-                catch (InvalidOperationException) { /* Already exited. */ }
-                await process.WaitForExitAsync(CancellationToken.None);
-                // Observe the reader before the process (and its stderr pipe) is disposed.
-                try { await stderr; }
-                catch (Exception e) when (e is IOException or ObjectDisposedException) { }
+                await KillAsync(process, stderr);
                 throw;
             }
             var error = await stderr;
@@ -69,15 +64,25 @@ public static class Media
         }
     }
 
-    // Keeps only the last 4096 characters, like the JS `(error + chunk).slice(-4096)`.
-    private static async Task<string> TailAsync(StreamReader reader)
+    // Kills the whole tree and waits for it, then observes the readers before the process (and its pipes) is disposed.
+    internal static async Task KillAsync(Process process, params Task[] readers)
+    {
+        try { process.Kill(entireProcessTree: true); }
+        catch (InvalidOperationException) { /* Already exited. */ }
+        await process.WaitForExitAsync(CancellationToken.None);
+        try { await Task.WhenAll(readers); }
+        catch (Exception e) when (e is IOException or ObjectDisposedException) { }
+    }
+
+    // Keeps only the last `limit` characters, like the JS `(error + chunk).slice(-limit)`.
+    internal static async Task<string> TailAsync(StreamReader reader, int limit)
     {
         var tail = new StringBuilder();
         var buffer = new char[4096];
         for (int n; (n = await reader.ReadAsync(buffer)) > 0;)
         {
             tail.Append(buffer, 0, n);
-            if (tail.Length > 4096) tail.Remove(0, tail.Length - 4096);
+            if (tail.Length > limit) tail.Remove(0, tail.Length - limit);
         }
         return tail.ToString();
     }

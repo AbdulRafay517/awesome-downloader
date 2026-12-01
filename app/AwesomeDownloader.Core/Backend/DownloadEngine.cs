@@ -44,6 +44,8 @@ public sealed partial class DownloadEngine : IAsyncDisposable
     public event Action<DownloadState>? Completed;
 
     public ToolPaths Tools { get; }
+    // The one yt-dlp runner (formats cache, concurrency cap, rate-limit window); the bridge must use this same instance.
+    public YouTubeService YouTube { get; }
     public EngineSettings Settings => _settings;
     public IReadOnlyList<DownloadState> Downloads { get { lock (_gate) return [.. _downloads]; } }
 
@@ -52,6 +54,7 @@ public sealed partial class DownloadEngine : IAsyncDisposable
         _statePath = Path.Combine(dataDirectory, "downloads.json");
         _partsDirectory = Path.Combine(dataDirectory, "parts");
         Tools = tools;
+        YouTube = new YouTubeService(tools);
         _settings = settings;
         _downloads = downloads;
         _timer = new Timer(_ => Tick(), null, tick, tick);
@@ -146,19 +149,21 @@ public sealed partial class DownloadEngine : IAsyncDisposable
 
     public async Task<string[]> AddAsync(JsonElement p)
     {
-        List<string?>? source = Prop(p, "urls") is { } urls
+        // A browser SABR session becomes the equivalent yt-dlp download; MapSabr validates and overrides url and formats.
+        var sabr = Prop(p, "sabr") is { } session ? Backend.YouTube.MapSabr(session) : default((string Url, string YoutubeFormat, string OutputFormat)?);
+        List<string?>? source = sabr is { } mapped ? [mapped.Url]
+            : Prop(p, "urls") is { } urls
             ? urls.ValueKind == JsonValueKind.Array ? [.. urls.EnumerateArray().Select(u => u.ValueKind == JsonValueKind.String ? u.GetString() : null)] : null
             : Str(p, "url") is { Length: > 0 } url ? [url] : [];
         if (source is null || source.Count is 0 or > 500) throw new InvalidOperationException("Add between 1 and 500 download URLs.");
         var normalized = source.Select(Http.ValidUrl).ToList();
-        var youtubeFormat = Prop(p, "youtubeFormat") is { } yf
-            ? yf.ValueKind == JsonValueKind.String && yf.GetString() is { Length: <= 80 } f && YoutubeFormatRe().IsMatch(f) && normalized.All(u => YouTube.YoutubeUrl(u) is not null)
+        var youtubeFormat = sabr?.YoutubeFormat ?? (Prop(p, "youtubeFormat") is { } yf
+            ? yf.ValueKind == JsonValueKind.String && yf.GetString() is { Length: <= 80 } f && YoutubeFormatRe().IsMatch(f) && normalized.All(u => Backend.YouTube.YoutubeUrl(u) is not null)
                 ? f : throw new InvalidOperationException("Invalid YouTube format.")
-            : null;
-        var outputFormat = Prop(p, "outputFormat") is { } of
+            : null);
+        var outputFormat = sabr?.OutputFormat ?? (Prop(p, "outputFormat") is { } of
             ? of.ValueKind == JsonValueKind.String && of.GetString() is "mp4" or "mp3" ? of.GetString() : throw new InvalidOperationException("Invalid output format.")
-            : null;
-        // ponytail: `sabr` is ignored until Task 6 ports SABR sessions.
+            : null);
         var audio = Str(p, "audioUrl") is { Length: > 0 } a ? Http.ValidUrl(a) : null;
         if (audio is not null && normalized.Count != 1) throw new InvalidOperationException("A separate audio track requires exactly one video.");
         var when = ParseWhen(Prop(p, "scheduledAt"));
@@ -373,8 +378,7 @@ public sealed partial class DownloadEngine : IAsyncDisposable
     {
         lock (_gate) { d.Status = "probing"; d.Error = null; d.Notice = null; }
         RaiseChanged();
-        // Dispatch point: Task 6 adds YouTube and SABR.
-        if (YouTube.YoutubeUrl(d.Url) is not null) throw NotYetSupported();
+        if (Backend.YouTube.YoutubeUrl(d.Url) is not null) { await RunYoutubeAsync(d, ct); return; }
         var headers = Http.CleanHeaders(d.Headers);
         if (HlsRe().IsMatch(d.Url)) { await RunHlsAsync(d, headers, ct); return; }
         if (d.AudioUrl is not null) { await RunPairedTracksAsync(d, headers, ct); return; }
@@ -555,9 +559,6 @@ public sealed partial class DownloadEngine : IAsyncDisposable
         await Task.WhenAll(jobs.Select(StopAsync));
         await PersistAsync();
     }
-
-    // ponytail: placeholder until Task 6 ports YouTube.
-    private static InvalidOperationException NotYetSupported() => new("This download type is not supported yet.");
 
     private static void DeleteDirectory(string dir) { if (Directory.Exists(dir)) Directory.Delete(dir, true); }
 
