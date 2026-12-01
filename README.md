@@ -35,19 +35,27 @@ selection does not invoke it. Firefox YouTube capture has not reached parity.
 
 ## Develop
 
-On Windows x64 with Node.js 22+:
+On Windows x64 with the .NET 10 SDK, NSIS and Node.js 22+ (`scripts/setup-windows.ps1`
+installs the SDK and NSIS):
 
 ```powershell
 npm ci
 npm test
-npm start
+dotnet test app/AwesomeDownloader.slnx
+./scripts/fetch-node.ps1
+dotnet run --project app/AwesomeDownloader
 ```
 
-`npm run package` builds the unpacked application. `npm run dist` builds a local
-NSIS installer, without publishing. `npm run dist:portable` builds a portable
-executable. See [release requirements](docs/RELEASING.md) before distributing
-either. Current builds are unsigned. Version 0.1.1 and later can check GitHub
-Releases for updates and always ask before downloading or restarting.
+The app is a WinUI 3 shell (`app/`) that starts a Node sidecar (`sidecar/host.mjs`)
+using the pinned runtime that `fetch-node.ps1` puts in `build\runtime`, so run that
+script once before launching it from source. When working from WSL, `scripts/win.sh`
+mirrors the checkout to a Windows folder and runs a PowerShell command there.
+
+`npm run package` (`scripts/package.ps1`) builds the NSIS installer, `latest.yml` and
+`SHA256SUMS.txt` in `release/`, without publishing. See
+[release requirements](docs/RELEASING.md) before distributing. Current builds are
+unsigned. Version 0.1.1 and later can check GitHub Releases for updates and always
+ask before downloading or restarting.
 
 The optional legacy extractor is described in [THIRD-PARTY.md](THIRD-PARTY.md).
 Do not commit its executable. `npm ci` installs the locked media dependencies.

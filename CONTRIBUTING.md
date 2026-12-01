@@ -10,21 +10,23 @@ maintainer before coding. Propose features outside the backlog for approval firs
 
 ## Development
 
-Use Windows x64 and Node.js 22 or newer with npm. Fork this repository, clone your
-fork, and create a branch for one focused change.
+Use Windows x64 with the .NET 10 SDK, NSIS and Node.js 22 or newer with npm
+(`scripts/setup-windows.ps1` installs the SDK and NSIS). Fork this repository, clone
+your fork, and create a branch for one focused change.
 
 ```powershell
 npm ci
 npm test
-npm start
+dotnet test app/AwesomeDownloader.slnx
+./scripts/fetch-node.ps1
+dotnet run --project app/AwesomeDownloader
 ```
 
 The legacy manual YouTube URL resolver needs the optional executable described
 in THIRD-PARTY.md; the browser-capture path does not invoke it.
 
-Run `npm run package` to build the unpacked app or `npm run dist` for a local
-Windows installer. These commands do not publish a release. Review
-[release requirements](docs/RELEASING.md) before distributing binaries.
+Run `npm run package` for a local Windows installer. It does not publish a release.
+Review [release requirements](docs/RELEASING.md) before distributing binaries.
 
 ## Pull requests
 

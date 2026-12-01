@@ -1,0 +1,189 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window
+    x:Class="AwesomeDownloader.ProgressWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:AwesomeDownloader">
+    <Grid x:Name="Root" Background="#F0F0F0" RequestedTheme="Light" Padding="12,8">
+        <!-- Review mode: renderer #add-dialog as openReview shows it (no paste, no schedule). -->
+        <Grid x:Name="ReviewPanel" RowSpacing="8" Visibility="Collapsed">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="90" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="URL:" VerticalAlignment="Center" />
+            <TextBox x:Name="ReviewUrl" Grid.Column="1" Grid.ColumnSpan="2" IsReadOnly="True" />
+            <TextBlock Grid.Row="1" Text="Category:" VerticalAlignment="Center" />
+            <ComboBox x:Name="ReviewCategory" Grid.Row="1" Grid.Column="1" SelectionChanged="OnCategoryChanged">
+                <x:String>Automatic</x:String>
+                <x:String>Video</x:String>
+                <x:String>Audio</x:String>
+                <x:String>Archives</x:String>
+                <x:String>Documents</x:String>
+                <x:String>Programs</x:String>
+                <x:String>Other</x:String>
+            </ComboBox>
+            <TextBlock Grid.Row="2" Text="Save As:" VerticalAlignment="Center" />
+            <TextBox x:Name="ReviewFilename" Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" PlaceholderText="Original file name (optional)" MaxLength="240" />
+            <TextBlock Grid.Row="3" Text="Save to:" VerticalAlignment="Center" />
+            <TextBox x:Name="ReviewDirectory" Grid.Row="3" Grid.Column="1" IsReadOnly="True" />
+            <Button Grid.Row="3" Grid.Column="2" Content="…" Margin="4,0,0,0" Click="OnBrowse" AutomationProperties.Name="Choose download folder" />
+            <CheckBox x:Name="RememberCategory" Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="2" Content="Remember this folder for the selected category" IsEnabled="False" />
+            <TextBlock Grid.Row="5" Text="Description:" VerticalAlignment="Center" />
+            <TextBox x:Name="ReviewDescription" Grid.Row="5" Grid.Column="1" Grid.ColumnSpan="2" MaxLength="1000" />
+            <TextBlock x:Name="ReviewError" Grid.Row="6" Grid.ColumnSpan="3" Foreground="#B00020" TextWrapping="Wrap" Visibility="Collapsed" />
+            <StackPanel Grid.Row="8" Grid.ColumnSpan="3" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+                <Button x:Name="ReviewLater" Content="Download Later" Click="OnReviewLater" />
+                <Button x:Name="ReviewStart" Content="Start Download" Style="{StaticResource AccentButtonStyle}" Click="OnReviewStart" />
+                <Button Content="Cancel" Click="OnCloseRequested" />
+            </StackPanel>
+        </Grid>
+
+        <!-- Transfer mode: renderer #details-dialog. -->
+        <Grid x:Name="DetailsPanel" RowSpacing="6" Visibility="Collapsed">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <TextBlock x:Name="TransferSource" TextTrimming="CharacterEllipsis" />
+            <SelectorBar x:Name="Tabs" Grid.Row="1" SelectionChanged="OnTabChanged">
+                <SelectorBarItem x:Name="StatusTab" Text="Download status" IsSelected="True" />
+                <SelectorBarItem x:Name="SpeedTab" Text="Speed Limiter" />
+                <SelectorBarItem x:Name="CompletionTab" Text="Options on completion" />
+            </SelectorBar>
+            <ScrollViewer Grid.Row="2">
+            <Grid>
+                <Grid x:Name="StatusPanel" ColumnSpacing="12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                </Grid>
+                <StackPanel x:Name="SpeedPanel" Spacing="6" Visibility="Collapsed">
+                    <NumberBox x:Name="SpeedLimit" Header="Global speed limit (KB/s):" Minimum="0" Maximum="10000000" SpinButtonPlacementMode="Inline" HorizontalAlignment="Left" Width="220" />
+                    <TextBlock Text="Applies to all downloads. Enter 0 for unlimited speed." Foreground="#555" />
+                    <Button Content="Apply" Click="OnApplySpeed" />
+                    <TextBlock x:Name="SpeedError" Foreground="#B00020" TextWrapping="Wrap" Visibility="Collapsed" />
+                </StackPanel>
+                <StackPanel x:Name="CompletionPanel" Spacing="6" Visibility="Collapsed">
+                    <CheckBox x:Name="NotifyComplete" Content="Show a Windows notification when a download completes" />
+                    <CheckBox x:Name="RevealComplete" Content="Open the download folder on completion" />
+                    <TextBlock Text="These options apply to all downloads." Foreground="#555" />
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <Button Content="Apply" Click="OnApplyCompletion" />
+                        <TextBlock x:Name="CompletionResult" VerticalAlignment="Center" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <Button x:Name="DetailOpen" Content="Open file" Click="OnOpen" />
+                        <Button Content="Open folder" Click="OnReveal" />
+                    </StackPanel>
+                </StackPanel>
+            </Grid>
+            </ScrollViewer>
+            <ProgressBar x:Name="DetailProgress" Grid.Row="3" Maximum="100" Height="14" />
+            <Grid Grid.Row="4" ColumnSpacing="6">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Button x:Name="ToggleDetails" Content="&lt;&lt; Hide details" Click="OnToggleDetails" />
+                <Button x:Name="DetailResume" Grid.Column="2" Content="Resume" Click="OnResume" />
+                <Button x:Name="DetailStop" Grid.Column="3" Content="Pause" Click="OnPause" />
+                <Button x:Name="DetailCancel" Grid.Column="4" Content="Cancel" Click="OnCloseRequested" />
+            </Grid>
+            <StackPanel x:Name="ConnectionDetails" Grid.Row="5" Spacing="4">
+                <TextBlock Text="Start positions and download progress by connections" HorizontalAlignment="Center" FontSize="11" />
+                <Border BorderBrush="#8999AD" BorderThickness="1" Background="#E4E4E4" Height="15">
+                    <Grid x:Name="SegmentMap" />
+                </Border>
+                <Border BorderBrush="#999" BorderThickness="1" Background="White" Height="72">
+                    <ScrollViewer>
+                        <StackPanel>
+                            <Grid Padding="4,2" ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="33" />
+                                    <ColumnDefinition Width="110" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="N." FontSize="11" />
+                                <TextBlock Grid.Column="1" Text="Downloaded" FontSize="11" />
+                                <TextBlock Grid.Column="2" Text="Info" FontSize="11" />
+                            </Grid>
+                            <ItemsControl x:Name="SegmentRows" Background="#D4D0D7">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="local:SegmentRow">
+                                        <Grid Padding="4,1" ColumnSpacing="8">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="33" />
+                                                <ColumnDefinition Width="110" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="{x:Bind Number}" FontSize="11" />
+                                            <TextBlock Grid.Column="1" Text="{x:Bind Downloaded}" FontSize="11" />
+                                            <TextBlock Grid.Column="2" Text="{x:Bind Info}" FontSize="11" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </ScrollViewer>
+                </Border>
+                <TextBlock x:Name="SegmentNote" Foreground="#555" FontSize="11" />
+            </StackPanel>
+            <TextBlock x:Name="DetailError" Grid.Row="6" Foreground="#B00020" TextWrapping="Wrap" Visibility="Collapsed" />
+            <Button Grid.Row="7" Content="Close" HorizontalAlignment="Right" Click="OnCloseRequested" />
+        </Grid>
+
+        <!-- Completion mode: renderer completed-panel. -->
+        <StackPanel x:Name="CompletePanel" Spacing="6" Visibility="Collapsed">
+            <StackPanel Orientation="Horizontal" Spacing="12">
+                <TextBlock Text="✓" FontSize="28" Foreground="#448B55" VerticalAlignment="Center" />
+                <TextBlock x:Name="CompleteSummary" VerticalAlignment="Center" />
+            </StackPanel>
+            <Grid ColumnSpacing="8" RowSpacing="6">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <TextBlock Text="Address" VerticalAlignment="Center" />
+                <TextBox x:Name="CompleteUrl" Grid.Column="1" IsReadOnly="True" AutomationProperties.Name="Address" />
+                <TextBlock Grid.Row="1" Text="The file saved as" VerticalAlignment="Center" />
+                <TextBox x:Name="CompletePath" Grid.Row="1" Grid.Column="1" IsReadOnly="True" AutomationProperties.Name="The file saved as" />
+            </Grid>
+            <StackPanel Orientation="Horizontal" Spacing="6">
+                <Button Content="Open" Click="OnOpen" />
+                <Button Content="Open with…" Click="OnOpenWith" />
+                <Button Content="Open folder" Click="OnReveal" />
+                <Button Content="Close" Click="OnCloseRequested" />
+            </StackPanel>
+            <CheckBox x:Name="SuppressCompletion" Content="Don't show this dialog again" Click="OnSuppressCompletion" />
+        </StackPanel>
+
+        <InfoBar x:Name="Toast" VerticalAlignment="Bottom" IsOpen="False" />
+    </Grid>
+</Window>

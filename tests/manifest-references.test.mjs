@@ -53,7 +53,7 @@ test('extension manifests reference only files that exist', () => {
 });
 
 test('HTML pages reference only local files that exist', () => {
-  for (const htmlPath of ['renderer/index.html', 'extension/popup.html']) {
+  for (const htmlPath of ['extension/popup.html']) {
     const dir = path.dirname(path.join(root, htmlPath));
     for (const file of htmlFiles(htmlPath)) {
       const full = path.join(dir, file);
@@ -63,11 +63,10 @@ test('HTML pages reference only local files that exist', () => {
   }
 });
 
-test('uncovered browser and renderer entry scripts parse', () => {
-  // These files are loaded by the browser or Electron, not by the existing
+test('uncovered browser entry scripts parse', () => {
+  // These files are loaded by the browser, not by the existing
   // test suites, so a syntax error here previously shipped silently.
   const files = [
-    'renderer/app.js',
     'extension/menu-behavior.js',
     'extension/content.js',
     'extension/youtube-page.js',

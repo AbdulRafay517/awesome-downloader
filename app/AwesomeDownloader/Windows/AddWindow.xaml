@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window
+    x:Class="AwesomeDownloader.AddWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="Download File Info">
+    <!-- renderer #add-dialog. -->
+    <Grid Background="#F0F0F0" RequestedTheme="Light" Padding="12,6" RowSpacing="4">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="90" />
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+        <TextBlock Text="URL:" VerticalAlignment="Top" Margin="0,6,0,0" />
+        <TextBox x:Name="Urls" Grid.Column="1" Grid.ColumnSpan="2" AcceptsReturn="True" TextWrapping="NoWrap" Height="56"
+                 IsSpellCheckEnabled="False" PlaceholderText="https://example.com/file.zip" AutomationProperties.Name="URL" />
+        <TextBlock Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Text="Enter one URL per line for a batch download." Foreground="#555555" FontSize="12" />
+        <TextBlock Grid.Row="2" Text="Category:" VerticalAlignment="Center" />
+        <ComboBox x:Name="Category" Grid.Row="2" Grid.Column="1" SelectionChanged="OnCategoryChanged" AutomationProperties.Name="Category">
+            <x:String>Automatic</x:String>
+            <x:String>Video</x:String>
+            <x:String>Audio</x:String>
+            <x:String>Archives</x:String>
+            <x:String>Documents</x:String>
+            <x:String>Programs</x:String>
+            <x:String>Other</x:String>
+        </ComboBox>
+        <TextBlock Grid.Row="3" Text="Save As:" VerticalAlignment="Center" />
+        <TextBox x:Name="Filename" Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="2" PlaceholderText="Original file name (optional)" MaxLength="240" AutomationProperties.Name="Save As" />
+        <TextBlock Grid.Row="4" Text="Save to:" VerticalAlignment="Center" />
+        <TextBox x:Name="SaveTo" Grid.Row="4" Grid.Column="1" IsReadOnly="True" AutomationProperties.Name="Save to" />
+        <Button Grid.Row="4" Grid.Column="2" Content="…" Margin="4,0,0,0" Click="OnBrowse" AutomationProperties.Name="Choose download folder" />
+        <CheckBox x:Name="RememberCategory" Grid.Row="5" Grid.Column="1" Grid.ColumnSpan="2" Content="Remember this folder for the selected category" IsEnabled="False" />
+        <TextBlock Grid.Row="6" Text="Description:" VerticalAlignment="Center" />
+        <TextBox x:Name="Description" Grid.Row="6" Grid.Column="1" Grid.ColumnSpan="2" MaxLength="1000" AutomationProperties.Name="Description" />
+        <TextBlock Grid.Row="7" Text="Start at:" VerticalAlignment="Center" />
+        <StackPanel Grid.Row="7" Grid.Column="1" Grid.ColumnSpan="2" Orientation="Horizontal" Spacing="6">
+            <CalendarDatePicker x:Name="ScheduleDate" PlaceholderText="Optional" AutomationProperties.Name="Start date" />
+            <TimePicker x:Name="ScheduleTime" MinWidth="0" Width="220" AutomationProperties.Name="Start time" />
+            <Button Content="×" Click="OnClearSchedule" AutomationProperties.Name="Clear start time" />
+        </StackPanel>
+        <TextBlock x:Name="Error" Grid.Row="8" Grid.ColumnSpan="3" Foreground="#B00020" TextWrapping="Wrap" Visibility="Collapsed" />
+        <Grid Grid.Row="10" Grid.ColumnSpan="3" ColumnSpacing="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <Button Content="Paste" Click="OnPaste" />
+            <Button x:Name="Later" Grid.Column="2" Content="Download Later" Click="OnLater" />
+            <Button x:Name="Start" Grid.Column="3" Content="Start Download" Style="{StaticResource AccentButtonStyle}" Click="OnStart" />
+            <Button Grid.Column="4" Content="Cancel" Click="OnCancel" />
+        </Grid>
+    </Grid>
+</Window>

@@ -11,16 +11,19 @@ const run = promisify(execFile);
 const root = fileURLToPath(new URL('../', import.meta.url));
 
 test('installer launch reads real child results and preserves spaced owner paths', {skip:process.platform !== 'win32',timeout:60000}, async t => {
-  const cache = path.join(process.env.LOCALAPPDATA, 'electron-builder', 'Cache', 'nsis-3.0.4.1');
-  const dirs = await fs.readdir(cache, {withFileTypes:true}).catch(() => []);
+  const candidates = [
+    process.env.NSIS_HOME && path.join(process.env.NSIS_HOME,'makensis.exe'),
+    process.env['ProgramFiles(x86)'] && path.join(process.env['ProgramFiles(x86)'],'NSIS','makensis.exe'),
+    process.env.ProgramFiles && path.join(process.env.ProgramFiles,'NSIS','makensis.exe'),
+    ...(process.env.PATH||'').split(path.delimiter).filter(Boolean).map(dir=>path.join(dir,'makensis.exe')),
+  ].filter(Boolean);
   let compiler;
-  for (const entry of dirs.filter(entry=>entry.isDirectory())) {
-    const candidate = path.join(cache,entry.name,'Bin','makensis.exe');
+  for (const candidate of candidates) {
     if (await fs.access(candidate).then(()=>true,()=>false)) { compiler=candidate; break; }
   }
   if (!compiler) {
     assert.notEqual(process.env.AWESOME_REQUIRE_NSIS,'1','packaging must provide the NSIS compiler for this regression');
-    t.skip('Requires the NSIS compiler downloaded by npm run dist; run again after packaging.'); return;
+    t.skip('Requires makensis.exe (NSIS_HOME, Program Files\\NSIS or PATH); run scripts/setup-windows.ps1.'); return;
   }
   const temporary = await fs.mkdtemp(path.join(os.tmpdir(),'awesome-installer-arguments-'));
   t.after(()=>fs.rm(temporary,{recursive:true,force:true}));

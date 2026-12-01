@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window
+    x:Class="AwesomeDownloader.IntegrationWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="Browser integration">
+    <!-- renderer #integration-dialog. -->
+    <Grid Background="#F0F0F0" RequestedTheme="Light" Padding="13,10" RowSpacing="8">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <Grid ColumnSpacing="12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel Spacing="2">
+                <TextBlock Text="Choose your browser" FontSize="16" FontWeight="SemiBold" />
+                <TextBlock Text="Awesome Downloader detects the extension separately in every installed browser profile." Foreground="#555555" TextWrapping="Wrap" />
+            </StackPanel>
+            <Button Grid.Column="1" Content="Refresh" VerticalAlignment="Center" Click="OnRefresh" />
+        </Grid>
+        <InfoBar x:Name="Toast" Grid.Row="1" IsOpen="False" />
+        <ScrollViewer Grid.Row="2">
+            <Grid>
+                <StackPanel x:Name="BrowserGrid" Spacing="8" AutomationProperties.Name="Installed supported browsers" />
+                <StackPanel x:Name="Detail" Spacing="10" Visibility="Collapsed">
+                    <HyperlinkButton Content="‹ All browsers" Padding="0" Click="OnBack" />
+                    <StackPanel Orientation="Horizontal" Spacing="12">
+                        <ContentControl x:Name="DetailIcon" IsTabStop="False" />
+                        <StackPanel VerticalAlignment="Center" Spacing="4">
+                            <TextBlock x:Name="DetailName" FontSize="18" FontWeight="SemiBold" />
+                            <Border x:Name="DetailStatusPill" HorizontalAlignment="Left" CornerRadius="9" BorderThickness="1" Padding="7,2">
+                                <TextBlock x:Name="DetailStatus" FontSize="11" FontWeight="SemiBold" />
+                            </Border>
+                        </StackPanel>
+                    </StackPanel>
+                    <TextBlock x:Name="DetailSummary" TextWrapping="Wrap" />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button x:Name="PrimaryAction" Style="{StaticResource AccentButtonStyle}" Click="OnPrimary" />
+                        <Button x:Name="StoreAction" Content="Install from Web Store" Click="OnStore" />
+                    </StackPanel>
+                    <StackPanel x:Name="Steps" Spacing="6" />
+                    <StackPanel x:Name="PathSection" Spacing="4">
+                        <TextBlock Text="Extension folder" />
+                        <Grid ColumnSpacing="7">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="ExtensionPath" IsReadOnly="True" AutomationProperties.Name="Extension folder" />
+                            <Button Grid.Column="1" Content="Copy path" Click="OnCopy" />
+                            <Button Grid.Column="2" Content="Show folder" Click="OnFolder" />
+                        </Grid>
+                    </StackPanel>
+                    <Expander Header="Why isn't setup completely automatic?" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left">
+                        <TextBlock x:Name="AutomaticCopy" TextWrapping="Wrap" />
+                    </Expander>
+                </StackPanel>
+            </Grid>
+        </ScrollViewer>
+        <Grid Grid.Row="3" ColumnSpacing="7">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock x:Name="Summary" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Polite" />
+            <Button Grid.Column="1" Content="Close" MinWidth="80" Click="OnClose" />
+        </Grid>
+    </Grid>
+</Window>
