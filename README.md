@@ -48,7 +48,10 @@ dotnet run --project app/AwesomeDownloader
 
 The app is a WinUI 3 app (`app/`) whose download backend (`app/AwesomeDownloader.Core`)
 runs in-process in C#. `fetch-tools.ps1` downloads the pinned FFmpeg and Deno binaries into
-`build\runtime`; run it once before launching from source. `npm test` covers the browser
+`build\runtime` and yt-dlp into `vendor`; run it once before launching from source.
+Browser registration from source also needs `integration\native-host.exe`; build it with
+`dotnet publish app/AwesomeDownloader.NativeHost -c Release -o integration` (NativeAOT:
+needs the Visual Studio C++ build tools). `npm test` covers the browser
 extension. When working from WSL, `scripts/win.sh` mirrors the checkout to a Windows folder
 and runs a PowerShell command there.
 

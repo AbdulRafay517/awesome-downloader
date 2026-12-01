@@ -25,12 +25,9 @@ foreach ($tool in 'ffmpeg.exe', 'deno.exe') { Copy-Item (Join-Path $runtime $too
 Invoke-Checked dotnet publish app/AwesomeDownloader.NativeHost -c Release -o (Join-Path $app 'integration')
 Copy-Item -Recurse extension $app
 Get-ChildItem (Join-Path $app 'extension') -Recurse -File -Include *.test.cjs, *.test.mjs | Remove-Item
-if (Test-Path vendor\yt-dlp.exe) {
-    New-Item -ItemType Directory (Join-Path $app 'vendor') | Out-Null
-    Copy-Item vendor\yt-dlp.exe, vendor\*.txt (Join-Path $app 'vendor')
-} else {
-    Write-Warning "vendor\yt-dlp.exe not found $([char]0x2014) the legacy watch-URL resolver will be unavailable in this build."  # ASCII source: PS 5.1 reads BOM-less UTF-8 as ANSI
-}
+# fetch-tools.ps1 above placed the pinned vendor\yt-dlp.exe; Copy-Item throws if it or a notice is missing.
+New-Item -ItemType Directory (Join-Path $app 'vendor') | Out-Null
+Copy-Item vendor\yt-dlp.exe, vendor\LICENSE.txt, vendor\THIRD_PARTY_LICENSES.txt (Join-Path $app 'vendor')
 
 # Licenses of the bundled media tools.
 $licenses = Join-Path $staging 'licenses'

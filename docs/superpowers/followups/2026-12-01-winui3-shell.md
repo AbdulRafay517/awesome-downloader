@@ -22,7 +22,7 @@ The full checklist is in `docs/RELEASING.md`, under "First WinUI release".
 
 - [ ] Bump `package.json` above `0.1.2`. Until then, existing users are never offered the new build.
 - [ ] Publish as a **full** release, not a prerelease. Attach `Awesome-Downloader-Setup.exe`, `latest.yml` and `SHA256SUMS.txt`.
-- [ ] Decide whether to ship yt-dlp. It is only bundled when `vendor\yt-dlp.exe` is present, and `package.ps1` prints a warning when it isn't.
+- [x] Decide whether to ship yt-dlp: shipped. `fetch-tools.ps1` fetches a pinned, hash-verified `vendor\yt-dlp.exe` and `package.ps1` fails without it.
 - [ ] **In a VM or spare Windows account**, upgrade a real v0.1.2 Electron install to the new build:
   - one per-user install and one all-users install;
   - once through electron-updater (`--updated --force-run`) and once by running Setup manually;

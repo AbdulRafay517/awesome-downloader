@@ -16,8 +16,8 @@ a completed redistribution audit. See docs/RELEASING.md.
 
 # YouTube extraction
 
-The Windows build includes yt-dlp 2026.08.19 from its official GitHub release,
-SHA-256 `66674953fe251b89f4d08c5f0e35e0728679bd67ab3d7d05c0562af101dd3e7a`.
+The Windows build includes yt-dlp 2026.08.19 (`app\vendor\yt-dlp.exe`) from its official
+GitHub release, pinned and checksum-verified by `scripts/fetch-tools.ps1`, SHA-256 `66674953fe251b89f4d08c5f0e35e0728679bd67ab3d7d05c0562af101dd3e7a`.
 Source: https://github.com/yt-dlp/yt-dlp/tree/2026.08.19 . The core is public domain;
 the Windows executable includes additional components under their own licenses.
 Full upstream notices are included in `vendor/LICENSE.txt` and
