@@ -215,4 +215,59 @@ public sealed class NativeHostTests : IDisposable
         await NativeHost.RunAsync(new MemoryStream(Frame("""{"action":"download","url":"https://example.com/a"}""")), output, config, _root);
         Same("""{"ok":false,"error":"Start Awesome Downloader before sending downloads."}""", Assert.Single(NativeHost.Decode(new MemoryStream(output.ToArray()))));
     }
+    private sealed class FailingAfterData(byte[] data) : MemoryStream(data)
+    {
+        // MemoryStream routes span reads of a subclass through this overload.
+        public override int Read(byte[] buffer, int offset, int count) => base.Read(buffer, offset, count) is > 0 and var n ? n : throw new NotSupportedException("stdin broke");
+    }
+
+    [Fact]
+    public async Task UnexpectedInputFailureIsFramedAndQueuedWorkCompletes()
+    {
+        var output = new MemoryStream();
+        await NativeHost.RunAsync(new FailingAfterData(Frame("""{"action":"formats","url":"https://example.com"}""")), output, Path.Combine(_root, "missing", "bridge.json"), _root);
+        var errors = NativeHost.Decode(new MemoryStream(output.ToArray())).Select(r => (string?)r["error"]).Order().ToList();
+        Assert.Equal(["A YouTube watch URL is required.", "stdin broke"], errors);
+    }
+
+    [Fact]
+    public void ReadBridgeWhileTheAppHoldsTheFile()
+    {
+        var path = Path.Combine(_root, "bridge.json");
+        File.WriteAllText(path, """{"port":17843,"token":"test-token-with-at-least-twenty-characters"}""");
+        using var writer = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete);
+        Assert.Equal(17843, NativeHost.ReadBridge(path).Port);
+    }
+
+    [Fact]
+    public async Task LaunchRetryWaitsOutAHalfWrittenBridgeJson()
+    {
+        var config = Path.Combine(_root, "bridge.json");
+        File.WriteAllText(config, """{"port":""");
+        File.WriteAllText(Path.Combine(_root, "desktop-launch.json"),
+            new JsonObject { ["executable"] = Path.Combine(Environment.SystemDirectory, "cmd.exe"), ["args"] = new JsonArray("/c", "exit") }.ToJsonString());
+        var received = new TaskCompletionSource<JsonElement>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var output = new MemoryStream();
+        var run = NativeHost.RunAsync(new MemoryStream(Frame("""{"action":"download","url":"https://example.com/a"}""")), output, config, _root);
+        await Task.Delay(700, Ct);
+        Assert.False(run.IsCompleted);
+        await using var bridge = await Bridge.StartAsync(_root, 0, p => { received.TrySetResult(p.Clone()); return Task.FromResult(new[] { "accepted" }); },
+            new YouTubeService(EngineFixture.Tools));
+        await run.WaitAsync(TimeSpan.FromSeconds(15), Ct);
+        Same("""{"ok":true,"id":"accepted"}""", Assert.Single(NativeHost.Decode(new MemoryStream(output.ToArray()))));
+    }
+
+    [Fact]
+    public async Task FileErrorsReachTheExtensionWithoutPaths()
+    {
+        // bridge.json is missing, so the host launches the app, but desktop-launch.json cannot be read.
+        var launch = Path.Combine(_root, "desktop-launch.json");
+        File.WriteAllText(launch, "{}");
+        var output = new MemoryStream();
+        using (new FileStream(launch, FileMode.Open, FileAccess.Read, FileShare.None))
+            await NativeHost.RunAsync(new MemoryStream(Frame("""{"action":"download","url":"https://example.com/a"}""")), output, Path.Combine(_root, "missing.json"), _root);
+        var error = (string?)Assert.Single(NativeHost.Decode(new MemoryStream(output.ToArray())))["error"];
+        Assert.DoesNotContain(_root, error);
+        Assert.DoesNotContain(":\\", error);
+    }
 }

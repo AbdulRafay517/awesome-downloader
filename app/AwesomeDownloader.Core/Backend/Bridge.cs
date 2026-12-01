@@ -57,7 +57,8 @@ public sealed class Bridge : IAsyncDisposable
         {
             Directory.CreateDirectory(dataDirectory);
             // ponytail: no 0600 equivalent on Windows; the data dir lives under the user profile.
-            await File.WriteAllTextAsync(bridge._configPath, new JsonObject { ["port"] = bridge.Port, ["token"] = bridge._token }.ToJsonString());
+            // Atomic: the native host polls this file while the app starts.
+            await HistoryStore.WriteAtomicAsync(bridge._configPath, new JsonObject { ["port"] = bridge.Port, ["token"] = bridge._token }.ToJsonString());
         }
         catch
         {

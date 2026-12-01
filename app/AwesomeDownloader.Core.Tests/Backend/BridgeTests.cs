@@ -110,6 +110,23 @@ public sealed partial class BridgeTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task BridgeJsonIsReplacedWholeOverStaleFiles()
+    {
+        Directory.CreateDirectory(DataDir);
+        File.WriteAllText(ConfigPath, """{"port":1,"token":"stale"}""");
+        File.WriteAllText(ConfigPath + ".tmp", """{"port":""");
+        // A native host reading the old file at that moment only delays the replace (Windows refuses to replace an open file).
+        var reader = new FileStream(ConfigPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        _ = Task.Delay(100, Ct).ContinueWith(_ => reader.Dispose(), Ct);
+        await using (var bridge = await Start())
+        {
+            Assert.Equal(bridge.Port, JsonNode.Parse(File.ReadAllText(ConfigPath))!["port"]!.GetValue<int>());
+            Assert.False(File.Exists(ConfigPath + ".tmp"));
+        }
+        Assert.False(File.Exists(ConfigPath));
+    }
+
+    [Fact]
     public async Task DisposeRemovesOnlyOwnBridgeJson()
     {
         await (await Start()).DisposeAsync();

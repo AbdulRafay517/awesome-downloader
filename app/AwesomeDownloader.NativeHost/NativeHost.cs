@@ -194,7 +194,9 @@ public static partial class NativeHost
 
     public static BridgeConfig ReadBridge(string? configPath)
     {
-        var config = JsonNode.Parse(File.ReadAllText(configPath ?? DefaultBridgePath), documentOptions: Strict);
+        // The app replaces bridge.json while running; sharing write and delete never blocks it or this read.
+        using var file = new FileStream(configPath ?? DefaultBridgePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        var config = JsonNode.Parse(file, documentOptions: Strict);
         var port = Get(config, "port");
         var token = AsString(Get(config, "token"));
         var p = port?.GetValueKind() == JsonValueKind.Number ? Double(port) : double.NaN;
@@ -306,7 +308,8 @@ public static partial class NativeHost
                     }
                 }
                 // Bad framing ends intake (the stream position is lost); queued messages still complete.
-                catch (Exception e) when (e is InvalidDataException or JsonException or IOException) { await Write(Encode(Failure(e.Message))); }
+                // Any failure on hostile input lands here (I/O boundary): one framed error, never a crashed host.
+                catch (Exception e) { await Write(Encode(Failure(e.Message))); }
             });
         }
         finally { queue.Writer.Complete(); }
@@ -318,24 +321,36 @@ public static partial class NativeHost
         try
         {
             var payload = SanitizeRequest(message);
-            JsonObject? result;
-            try { result = await SubmitAsync(payload, ReadBridge(configPath), CancellationToken.None); }
-            catch (Exception e) when (IsUnavailable(e))
+            var result = await TrySubmitAsync(payload, configPath);
+            if (result is null)
             {
                 Launch(launchConfigDir);
-                result = null;
                 for (var i = 0; i < 40 && result is null; i++)
                 {
                     await Task.Delay(250);
-                    try { result = await SubmitAsync(payload, ReadBridge(configPath), CancellationToken.None); }
-                    catch (Exception retry) when (IsUnavailable(retry)) { }
+                    result = await TrySubmitAsync(payload, configPath);
                 }
                 if (result is null) throw new InvalidOperationException("The download manager could not start. Open it once and try again.");
             }
             return Encode(result);
         }
-        // Top of one message: every failure becomes a framed reply, never stdout noise or a dead host.
-        catch (Exception e) { return Encode(Failure(IsUnavailable(e) ? "Start Awesome Downloader before sending downloads." : e.Message)); }
+        // Top of one message: every failure becomes a framed reply, never stdout noise or a dead host. File errors name local
+        // paths (the user's profile), which the extension must not see.
+        catch (Exception e)
+        {
+            return Encode(Failure(IsUnavailable(e) ? "Start Awesome Downloader before sending downloads."
+                : e is IOException or UnauthorizedAccessException ? "The download manager could not be reached. Open it once and try again." : e.Message));
+        }
+    }
+
+    // null: the app is not (yet) reachable. A missing, locked, half-written or stale bridge.json means the same while it starts.
+    private static async Task<JsonObject?> TrySubmitAsync(JsonObject payload, string? configPath)
+    {
+        BridgeConfig config;
+        try { config = ReadBridge(configPath); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidDataException) { return null; }
+        try { return await SubmitAsync(payload, config, CancellationToken.None); }
+        catch (Exception e) when (IsUnavailable(e)) { return null; }
     }
 
     // ENOENT (no bridge.json / desktop-launch.json) or ECONNREFUSED (app not listening).
