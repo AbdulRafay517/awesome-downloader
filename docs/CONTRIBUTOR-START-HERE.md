@@ -107,14 +107,16 @@ release decision.
 
 ## Run and report tests
 
-Use the repository's documented Windows x64 development environment with Node.js 22 or newer and npm. From the repository root, run:
+Use the repository's documented Windows x64 development environment with the .NET 10 SDK, Node.js 22 or newer and npm. From the repository root, run:
 
 ```powershell
+./scripts/fetch-tools.ps1
+dotnet test app/AwesomeDownloader.slnx
 npm ci
 npm test
 ```
 
-The test command uses Node's built-in test runner and discovers test files under `tests/`, `integration/`, and `extension/`. The current suite includes regression coverage for transfer integrity and recovery, HLS/SABR handling, HTTP redirects, browser media selection and lifecycle, native-host validation, and resource handling.
+`dotnet test` covers the C# download backend, native host and app. `npm test` uses Node's built-in test runner on `tests/` and `extension/` and covers browser media selection and lifecycle, manifest references, installer arguments and release metadata.
 
 The manifest/reference regression test added in [#55](https://github.com/Ahmadkhattak1/awesome-downloader/pull/55) already checks local files referenced by the extension manifests and the extension HTML, and syntax-checks the browser entry scripts. Do not add a duplicate syntax-only check; extend the existing test when a genuinely uncovered reference or entry point is introduced.
 
@@ -122,8 +124,6 @@ For a focused check, run the relevant file directly, for example:
 
 ```powershell
 node --test tests/manifest-references.test.mjs
-node --test tests/engine.test.mjs
-node --test integration/native-host.test.cjs
 node --test extension/background.test.cjs
 ```
 

@@ -8,7 +8,6 @@ research/
 TODO.md
 tests/QA.md
 .playwright-cli/
-integration/native-host.cmd
 .env
 .env.*
 !.env.example

@@ -47,8 +47,8 @@ v0.1.2 user through the update path, so all of these must hold before publishing
 - [ ] yt-dlp included? `vendor\yt-dlp.exe` was present when `scripts/package.ps1`
       ran (the script only warns when it is missing; without it the legacy watch-URL
       resolver is unavailable). Check that `staging\app\vendor\yt-dlp.exe` exists.
-- [ ] `staging\licenses` has the Node.js, .NET runtime, Windows App SDK,
-      H.NotifyIcon, FFmpeg and googlevideo notices (`scripts/package.ps1` fails
+- [ ] `staging\licenses` has the .NET runtime, Windows App SDK,
+      H.NotifyIcon, FFmpeg and Deno notices (`scripts/package.ps1` fails
       without them).
 - [ ] The legacy-upgrade checklist below passed for **both** a per-user and an
       all-users v0.1.2 install.

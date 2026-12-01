@@ -9,6 +9,13 @@ Last updated: 2026-12-01. Plan: `docs/superpowers/plans/2026-12-01-winui3-shell.
 - Tests at merge: `dotnet test` 45/45. `npm test` passes except a mux test that fails only under WSL/Linux and also fails on `main`.
 - No SonarQube project exists for this repo, so there is no Sonar baseline.
 
+## Update 2026-12-02: backend is now C#
+
+- The Node sidecar is gone. The download backend runs in-process in C# (`app/AwesomeDownloader.Core/Backend/`) and the native host is a NativeAOT exe (`app/AwesomeDownloader.NativeHost`). Node is dev/CI-only (extension tests, `scripts/release-metadata.mjs`).
+- **SABR port deferred (next plan):** until it lands, SABR picks from the extension go through yt-dlp by itag.
+- The release VM upgrade test (below) must also cover upgrading **from the Node-sidecar build**, not only from the Electron v0.1.2 install.
+- The "Node sidecar (`sidecar/`)" findings in section 4 are obsolete: that code was replaced by the C# port.
+
 ## 1. Release gates (must happen before the first WinUI release)
 
 The full checklist is in `docs/RELEASING.md`, under "First WinUI release".

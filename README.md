@@ -28,28 +28,29 @@ one manual "Load unpacked" setup; browser-store listings are not available.
 - Download File Info with save location, category, Download Later, Start and Cancel.
 - Separate progress and completion windows, duplicate-active-download prevention.
 
-YouTube uses captured browser-session data and the GoogleVideo SABR transport
-library. It is not a promise of universal site support or DRM circumvention.
-The legacy manual watch-URL resolver optionally uses yt-dlp; browser quality
-selection does not invoke it. Firefox YouTube capture has not reached parity.
+YouTube picks from the browser extension are downloaded with yt-dlp (by itag) for now;
+a native SABR transport is planned. This is not a promise of universal site support or
+DRM circumvention. The legacy manual watch-URL resolver also uses yt-dlp. Firefox YouTube capture has not reached parity.
 
 ## Develop
 
 On Windows x64 with the .NET 10 SDK, NSIS and Node.js 22+ (`scripts/setup-windows.ps1`
-installs the SDK and NSIS):
+installs the SDK and NSIS). Node.js is only needed for the extension tests and release
+metadata, not by the app:
 
 ```powershell
+./scripts/fetch-tools.ps1
+dotnet test app/AwesomeDownloader.slnx
 npm ci
 npm test
-dotnet test app/AwesomeDownloader.slnx
-./scripts/fetch-node.ps1
 dotnet run --project app/AwesomeDownloader
 ```
 
-The app is a WinUI 3 shell (`app/`) that starts a Node sidecar (`sidecar/host.mjs`)
-using the pinned runtime that `fetch-node.ps1` puts in `build\runtime`, so run that
-script once before launching it from source. When working from WSL, `scripts/win.sh`
-mirrors the checkout to a Windows folder and runs a PowerShell command there.
+The app is a WinUI 3 app (`app/`) whose download backend (`app/AwesomeDownloader.Core`)
+runs in-process in C#. `fetch-tools.ps1` downloads the pinned FFmpeg and Deno binaries into
+`build\runtime`; run it once before launching from source. `npm test` covers the browser
+extension. When working from WSL, `scripts/win.sh` mirrors the checkout to a Windows folder
+and runs a PowerShell command there.
 
 `npm run package` (`scripts/package.ps1`) builds the NSIS installer, `latest.yml` and
 `SHA256SUMS.txt` in `release/`, without publishing. See
@@ -58,7 +59,7 @@ unsigned. Version 0.1.1 and later can check GitHub Releases for updates and alwa
 ask before downloading or restarting.
 
 The optional legacy extractor is described in [THIRD-PARTY.md](THIRD-PARTY.md).
-Do not commit its executable. `npm ci` installs the locked media dependencies.
+Do not commit its executable.
 
 ## Contribute
 
