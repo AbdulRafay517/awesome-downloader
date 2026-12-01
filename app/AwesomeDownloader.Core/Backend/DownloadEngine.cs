@@ -7,7 +7,7 @@ using System.Text.RegularExpressions;
 namespace AwesomeDownloader.Core.Backend;
 
 // A transfer failure; Retryable=false means another attempt cannot fix it (JS `failure()`).
-public sealed class TransferException(string message, bool retryable = false, TimeSpan? retryDelay = null, int? httpStatus = null) : Exception(message)
+public sealed class TransferFailure(string message, bool retryable = false, TimeSpan? retryDelay = null, int? httpStatus = null) : Exception(message)
 {
     public bool Retryable { get; } = retryable;
     public TimeSpan? RetryDelay { get; } = retryDelay;
@@ -404,86 +404,8 @@ public sealed partial class DownloadEngine : IAsyncDisposable
         }
         if (reset) DeleteDirectory(dir);
         Directory.CreateDirectory(dir);
-        if (!info.Ranges) await DownloadUnrangedAsync(d, dir, headers, null, d.Url, ct);
-        else await DownloadSequentialAsync(d, info, dir, headers, ct);
+        await DownloadSegmentsAsync(d, info, dir, headers, ct);
         await AssembleAsync(d, dir, ct);
-    }
-
-    // ponytail: one connection at a time; Task 4 replaces this with the multi-connection coordinator.
-    private async Task DownloadSequentialAsync(DownloadState d, ProbeInfo info, string dir, IReadOnlyDictionary<string, string> headers, CancellationToken ct)
-    {
-        lock (_gate) if (d.Segments.Count == 0) d.Segments = [new SegmentState { Start = 0, End = info.Total - 1 }];
-        for (var i = 0; i < d.Segments.Count; i++)
-        {
-            var file = Path.Combine(dir, $"{i}.part");
-            var size = File.Exists(file) ? new FileInfo(file).Length : 0;
-            var s = d.Segments[i];
-            if (s.End is not null && size > s.End - s.Start + 1) throw new InvalidOperationException("Partial file is larger than its segment. Remove and re-add this download.");
-            lock (_gate) s.Downloaded = size;
-        }
-        lock (_gate)
-        {
-            d.Downloaded = d.Segments.Sum(s => s.Downloaded);
-            d.Connections = 1;
-            d.Status = "downloading";
-        }
-        await PersistAsync();
-        RaiseChanged();
-        for (var i = 0; i < d.Segments.Count; i++) await TransferAsync(d, info, d.Segments[i], Path.Combine(dir, $"{i}.part"), headers, d.Url, ct);
-    }
-
-    private async Task TransferAsync(DownloadState d, ProbeInfo info, SegmentState segment, string file, IReadOnlyDictionary<string, string> headers, string url, CancellationToken ct)
-    {
-        var expected = segment.End - segment.Start + 1;
-        if (expected is not null && segment.Downloaded == expected) { await using (new FileStream(file, FileMode.Append)) { } return; }
-        for (var attempt = 0; ; attempt++)
-        {
-            ct.ThrowIfCancellationRequested();
-            try
-            {
-                var ranged = info.Ranges && info.Total is not null;
-                if (!ranged && segment.Downloaded > 0)
-                {
-                    lock (_gate) { d.Downloaded -= segment.Downloaded; segment.Downloaded = 0; }
-                    await File.WriteAllBytesAsync(file, [], ct);
-                }
-                var start = segment.Start + segment.Downloaded;
-                var h = new Dictionary<string, string>(headers);
-                if (ranged)
-                {
-                    h["range"] = $"bytes={start}-{segment.End}";
-                    if (info.Validator is not null) h["if-range"] = info.Validator;
-                }
-                using var response = await Http.SendAsync(url, HttpMethod.Get, h, ct);
-                if ((ranged && response.Status != 206) || (!ranged && response.Status != 200))
-                {
-                    var status = response.Status;
-                    throw new TransferException($"Server returned HTTP {status}{(ranged ? " instead of a byte range" : "")}.", Http.TransientStatus(status),
-                        status is 429 or 503 ? Http.RetryAfter(response.Headers.GetValueOrDefault("retry-after"), DateTimeOffset.UtcNow) : null, status);
-                }
-                if (ranged)
-                {
-                    var m = ContentRangeRe().Match(response.Headers.GetValueOrDefault("content-range") ?? "");
-                    if (!m.Success || long.Parse(m.Groups[1].Value) != start || long.Parse(m.Groups[2].Value) != segment.End || long.Parse(m.Groups[3].Value) != info.Total)
-                        throw new TransferException("Server returned an inconsistent byte range.");
-                }
-                if (response.Headers.GetValueOrDefault("content-encoding") is { } encoding && encoding != "identity")
-                    throw new TransferException("Server ignored identity encoding; refusing to save corrupt ranges.");
-                await using (var output = new FileStream(file, FileMode.Append, FileAccess.Write, FileShare.Read, 81920, true))
-                    await CopyBodyAsync(d, segment, response, output, expected, "Server sent more bytes than requested.", ct);
-                if (expected is not null && segment.Downloaded != expected) throw new IOException("Connection ended before the segment finished.");
-                return;
-            }
-            catch (Exception e) when (!ct.IsCancellationRequested && e is not TransferException { Retryable: false })
-            {
-                var requested = (e as TransferException)?.RetryDelay;
-                // Never shorten the server's requested cooldown; long waits release the job slot instead.
-                if (requested > TimeSpan.FromSeconds(60))
-                    throw new TransferException($"The server requested a longer cooldown. Retry after {Math.Ceiling(requested.Value.TotalSeconds)} seconds. Partial data has been kept.");
-                if (attempt == 3) throw;
-                await Task.Delay(requested ?? TimeSpan.FromMilliseconds(250 * (1 << attempt)), ct);
-            }
-        }
     }
 
     private async Task DownloadUnrangedAsync(DownloadState d, string dir, IReadOnlyDictionary<string, string> headers, HttpResponse? response, string url, CancellationToken ct)
@@ -492,9 +414,9 @@ public sealed partial class DownloadEngine : IAsyncDisposable
         var segment = new SegmentState();
         using (response)
         {
-            if (response.Status != 200) throw new TransferException($"Server returned HTTP {response.Status} when retrying without byte ranges.");
+            if (response.Status != 200) throw new TransferFailure($"Server returned HTTP {response.Status} when retrying without byte ranges.");
             if (response.Headers.GetValueOrDefault("content-encoding") is { } encoding && encoding != "identity")
-                throw new TransferException("Server ignored identity encoding; refusing to save a potentially corrupt file.");
+                throw new TransferFailure("Server ignored identity encoding; refusing to save a potentially corrupt file.");
             long? expected = response.Headers.GetValueOrDefault("content-length") is { } raw && DigitsRe().IsMatch(raw) && long.TryParse(raw, out var n) ? n : null;
             segment.End = expected > 0 ? expected - 1 : null;
             // A full response replaces every partial range; never concatenate stale segments.
@@ -514,7 +436,7 @@ public sealed partial class DownloadEngine : IAsyncDisposable
             await PersistAsync();
             RaiseChanged();
             await CopyBodyAsync(d, segment, response, output, expected, "Server sent more bytes than advertised.", ct);
-            if (expected is not null && segment.Downloaded != expected) throw new TransferException("Connection ended before the full file finished.");
+            if (expected is not null && segment.Downloaded != expected) throw new TransferFailure("Connection ended before the full file finished.");
         }
         lock (_gate)
         {
@@ -529,7 +451,7 @@ public sealed partial class DownloadEngine : IAsyncDisposable
     {
         await using var body = Http.IdleTimeout(await response.Message.Content.ReadAsStreamAsync(ct), BodyIdleTimeout, ct);
         var buffer = new byte[81920];
-        for (int n; (n = await body.ReadAsync(buffer, ct)) > 0;)
+        for (int n; (n = await ReadBodyAsync(body, buffer, ct)) > 0;)
         {
             ct.ThrowIfCancellationRequested();
             if (segment.Downloaded + n > expected) throw new IOException(overflow);
@@ -539,6 +461,13 @@ public sealed partial class DownloadEngine : IAsyncDisposable
         }
         await output.FlushAsync(ct);
         output.Flush(true);
+    }
+
+    // A body cut short by the server reads as Node's "aborted", the message users saw from the JS engine.
+    private static async Task<int> ReadBodyAsync(Stream body, byte[] buffer, CancellationToken ct)
+    {
+        try { return await body.ReadAsync(buffer, ct); }
+        catch (IOException e) when (e is HttpIOException || e.InnerException is System.Net.Sockets.SocketException) { throw new IOException("aborted", e); }
     }
 
     private async Task AssembleAsync(DownloadState d, string dir, CancellationToken ct, IReadOnlyList<string>? files = null, bool converted = false)

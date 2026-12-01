@@ -18,6 +18,7 @@ public sealed class EngineFixture : IAsyncDisposable
     public string DownloadsDir => Path.Combine(Root, "downloads");
     public DownloadEngine Engine { get; private set; } = null!;
     public string Url => _server.Url;
+    public string Etag { get; set; } = "\"fixture-1\"";
 
     private readonly TestServer _server;
     private readonly bool _slow;
@@ -65,10 +66,17 @@ public sealed class EngineFixture : IAsyncDisposable
         if (req.Path == "/missing") { await res.WriteHeadAsync(404, new Dictionary<string, string> { ["content-length"] = "0" }); return; }
 
         var noRange = req.Path == "/plain";
-        var headers = new Dictionary<string, string> { ["etag"] = "\"fixture-1\"" };
+        var headers = new Dictionary<string, string> { ["etag"] = Etag };
         if (!noRange) headers["accept-ranges"] = "bytes";
         long start = 0, end = Data.Length - 1;
         var status = 200;
+        if (req.Headers.ContainsKey("range") && req.Path == "/ignore-range")
+        {
+            headers["content-length"] = Data.Length.ToString();
+            await res.WriteHeadAsync(200, headers);
+            await res.WriteAsync(Data);
+            return;
+        }
         if (req.Headers.TryGetValue("range", out var range) && !noRange)
         {
             var parts = range["bytes=".Length..].Split('-');
