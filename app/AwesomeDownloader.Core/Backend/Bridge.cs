@@ -76,12 +76,17 @@ public sealed class Bridge : IAsyncDisposable
             Socket socket;
             try { socket = await _listener.AcceptSocketAsync(ct); }
             catch (Exception e) when (e is OperationCanceledException or ObjectDisposedException) { return; }
-            catch (SocketException) { continue; }
+            catch (SocketException)
+            {
+                // A persistently failing accept would otherwise spin.
+                await Task.Delay(100, ct).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+                continue;
+            }
             // ponytail: global cap, excess connections are dropped rather than queued.
             if (_connections.Count >= MaxConnections) { socket.Dispose(); continue; }
             var task = Task.Run(() => ServeAsync(socket));
             _connections.TryAdd(task, 0);
-            _ = task.ContinueWith(t => _connections.TryRemove(t, out _), TaskScheduler.Default);
+            _ = task.ContinueWith(t => { _ = t.Exception; _connections.TryRemove(t, out _); }, TaskScheduler.Default);
         }
     }
 
@@ -200,7 +205,8 @@ public sealed class Bridge : IAsyncDisposable
         await _cts.CancelAsync();
         _listener.Stop();
         await _loop;
-        await Task.WhenAll(_connections.Keys);
+        // Cleanup below must run even if a connection task faulted (each fault is observed by its continuation).
+        await Task.WhenAll(_connections.Keys).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         _cts.Dispose();
         try
         {

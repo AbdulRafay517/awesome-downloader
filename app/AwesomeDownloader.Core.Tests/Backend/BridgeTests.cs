@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
@@ -159,18 +158,29 @@ public sealed partial class BridgeTests : IAsyncDisposable
     [Fact]
     public async Task DisposeReleasesPendingRequests()
     {
+        var reached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var parked = new TaskCompletionSource<string[]>();
-        var bridge = await Start(_ => parked.Task);
+        var bridge = await Start(_ => { reached.TrySetResult(); return parked.Task; });
         var p = bridge.Port;
-        var pending = Raw(p, Post(p, "/downloads", """{"url":"https://example.com/a"}"""));
-        var idle = new TcpClient();
+        using var client = new TcpClient();
+        await client.ConnectAsync(IPAddress.Loopback, p, Ct);
+        var stream = client.GetStream();
+        await stream.WriteAsync(Encoding.UTF8.GetBytes(Post(p, "/downloads", """{"url":"https://example.com/a"}""")), Ct);
+        using var idle = new TcpClient();
         await idle.ConnectAsync(IPAddress.Loopback, p, Ct);
-        await Task.Delay(200, Ct);
-        var clock = Stopwatch.StartNew();
-        await bridge.DisposeAsync();
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(5), $"Dispose took {clock.Elapsed}");
-        await Assert.ThrowsAnyAsync<Exception>(() => pending.WaitAsync(TimeSpan.FromSeconds(5), Ct));
-        idle.Dispose();
+        await reached.Task.WaitAsync(TimeSpan.FromSeconds(5), Ct);
+
+        var received = Task.Run(async () =>
+        {
+            var total = 0;
+            var buf = new byte[1024];
+            try { int n; while ((n = await stream.ReadAsync(buf, Ct)) > 0) total += n; }
+            catch (IOException) { }
+            return total;
+        }, Ct);
+        await bridge.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(3), Ct);
+        Assert.Same(received, await Task.WhenAny(received, Task.Delay(TimeSpan.FromSeconds(3), Ct)));
+        Assert.Equal(0, await received);
     }
 
     public ValueTask DisposeAsync()
