@@ -69,7 +69,7 @@ Var legacyDir   ; Electron install to migrate
 Var legacyRoot  ; HKCU or HKLM
 
 ; Setup may be a child of the app (both updaters spawn it), so never /T and never our own PID.
-; The WinUI sidecar (node.exe) exits on stdin EOF once the app is gone; it is never killed by name.
+; Builds up to the last Node-sidecar release run node.exe, which exits on stdin EOF once the app is gone; it is never killed by name.
 !macro closeRunningApp
   System::Call 'kernel32::GetCurrentProcessId()i.R8'
   !insertmacro isAppRunning
@@ -91,7 +91,7 @@ Var legacyRoot  ; HKCU or HKLM
     !insertmacro waitForAppExit 10
   ${EndIf}
   ${If} $R3 == 1
-    Sleep 2000 ; grace for the sidecar to see stdin EOF and release runtime\node.exe
+    Sleep 2000 ; builds up to the last Node-sidecar release: grace for the sidecar to see stdin EOF and release runtime\node.exe
   ${EndIf}
 !macroend
 
@@ -220,7 +220,7 @@ Section "Install"
   Call directoryLeave
   Call migrateElectron
   SetOutPath $INSTDIR
-  ; Drop the previous app's node_modules so removed packages do not linger.
+  ; Drops everything an earlier build installed (app\node_modules, core, sidecar, desktop, runtime\node.exe and npm).
   RMDir /r "$INSTDIR\app"
   RMDir /r "$INSTDIR\runtime"
   File /r "${STAGING_DIR}\*.*"

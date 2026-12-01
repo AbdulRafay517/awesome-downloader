@@ -18,7 +18,7 @@ your fork, and create a branch for one focused change.
 npm ci
 npm test
 dotnet test app/AwesomeDownloader.slnx
-./scripts/fetch-node.ps1
+./scripts/fetch-tools.ps1
 dotnet run --project app/AwesomeDownloader
 ```
 
