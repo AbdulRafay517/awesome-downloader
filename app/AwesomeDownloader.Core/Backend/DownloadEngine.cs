@@ -274,7 +274,13 @@ public sealed partial class DownloadEngine : IAsyncDisposable
             }
             if (action != "pause")
             {
-                DeleteDirectory(Path.Combine(_partsDirectory, id));
+                // The action already applied in memory; a locked part file must not leave it unsaved (JS used rm force).
+                try { DeleteDirectory(Path.Combine(_partsDirectory, id)); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                {
+                    if (action == "cancel") lock (_gate) d.CleanupError = $"Temporary segments could not be removed: {e.Message}";
+                    else Trace.TraceWarning($"Removed download {id}; temporary segments could not be removed: {e.Message}");
+                }
                 lock (_gate) { d.Segments = []; if (d.Status != "complete") d.Downloaded = 0; }
             }
         }
@@ -285,6 +291,7 @@ public sealed partial class DownloadEngine : IAsyncDisposable
                 if (d.NeedsReview) throw new InvalidOperationException("Confirm this browser download in Download File Info first.");
                 if (_jobs.ContainsKey(id) || d.Status == "complete") return;
                 d.Error = null;
+                d.CleanupError = null;
                 d.Status = "queued";
                 d.ScheduledAt = null;
             }

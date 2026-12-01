@@ -90,6 +90,32 @@ public sealed class EngineQueueTests
     }
 
     [Fact]
+    public async Task CancelAndRemoveCompleteWhenAPartFileIsLocked()
+    {
+        await using var f = await StartAsync();
+        var ids = await f.Engine.AddAsync(Json(new { urls = new[] { f.Url + "/a.bin", f.Url + "/b.bin" }, reviewOnly = true }));
+        var locks = ids.Select(id =>
+        {
+            Directory.CreateDirectory(Path.Combine(f.StateDir, "parts", id));
+            return new FileStream(Path.Combine(f.StateDir, "parts", id, "0.part"), FileMode.Create, FileAccess.Write, FileShare.None);
+        }).ToList();
+        try
+        {
+            await f.Engine.ActionAsync(ids[0], "cancel");
+            await f.Engine.ActionAsync(ids[1], "remove");
+        }
+        finally { locks.ForEach(l => l.Dispose()); }
+
+        var cancelled = Find(f, ids[0]);
+        Assert.Equal("cancelled", cancelled.Status);
+        Assert.NotNull(cancelled.CleanupError);
+        Assert.DoesNotContain(f.Engine.Downloads, d => d.Id == ids[1]);
+        var saved = File.ReadAllText(Path.Combine(f.StateDir, "downloads.json"));
+        Assert.Contains("cancelled", saved);
+        Assert.DoesNotContain(ids[1], saved);
+    }
+
+    [Fact]
     public async Task CancelingUnstartedReviewNeverRequestsMedia()
     {
         var requests = 0;
