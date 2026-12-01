@@ -214,6 +214,10 @@ FunctionEnd
 
 Section "Install"
   SetDetailsPrint textonly
+  ; Silent /D= installs and inherited install folders skip the directory page; apply its guard here.
+  ; The default legacy folder (oneClick=false uses productName) already passes; a custom-named one
+  ; gets an app-named subfolder, after the old uninstaller has cleared the old one.
+  Call directoryLeave
   Call migrateElectron
   SetOutPath $INSTDIR
   ; Drop the previous app's node_modules so removed packages do not linger.

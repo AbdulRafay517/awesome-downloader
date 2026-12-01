@@ -8,8 +8,8 @@ public static class AppPaths
     private static readonly Guid DownloadsFolder = new("374DE290-123F-4565-9164-39C4925E467B");
 
     // Override for smoke runs so they never touch the user's real history.
-    public static string DataDir { get; } = Environment.GetEnvironmentVariable("AWESOME_DOWNLOADER_DATA_DIR") is { Length: > 0 } dir
-        ? dir : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".awesome-downloader");
+    private static readonly string? DataDirOverride = Environment.GetEnvironmentVariable("AWESOME_DOWNLOADER_DATA_DIR") is { Length: > 0 } dir ? dir : null;
+    public static string DataDir { get; } = DataDirOverride ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".awesome-downloader");
     public static string IconPath { get; } = Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.ico");
 
     public static SidecarLaunch SidecarLaunch()
@@ -22,7 +22,7 @@ public static class AppPaths
         var host = packaged ? Path.Combine(baseDir, "app", "sidecar", "host.mjs") : Path.Combine(repo!, "sidecar", "host.mjs");
         if (!File.Exists(node)) throw new FileNotFoundException($"The Node runtime is missing: {node}");
         return new SidecarLaunch(node, host, DataDir, SHGetKnownFolderPath(DownloadsFolder, 0, IntPtr.Zero),
-            Environment.ProcessPath!, packaged, Path.Combine(DataDir, "logs", "sidecar.log"));
+            Environment.ProcessPath!, packaged, Path.Combine(DataDir, "logs", "sidecar.log"), ImportLegacyHistory: DataDirOverride is null);
     }
 
     private static string RepoRoot(string start)

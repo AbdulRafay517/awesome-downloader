@@ -7,7 +7,8 @@ namespace AwesomeDownloader.Core;
 
 public sealed record SidecarLaunch(
     string NodeExe, string HostScript, string DataDir, string DownloadDir, string AppExe,
-    bool Packaged, string LogPath, int? BridgePort = null);
+    bool Packaged, string LogPath, int? BridgePort = null, bool ImportLegacyHistory = false,
+    IReadOnlyDictionary<string, string>? Env = null);
 
 public sealed class SidecarException(string message) : Exception(message);
 
@@ -60,6 +61,8 @@ public sealed class SidecarClient : IAsyncDisposable
             psi.ArgumentList.Add(arg);
         if (launch.Packaged) psi.ArgumentList.Add("--packaged");
         if (launch.BridgePort is { } port) { psi.ArgumentList.Add("--bridge-port"); psi.ArgumentList.Add(port.ToString()); }
+        if (launch.ImportLegacyHistory) psi.ArgumentList.Add("--import-legacy-history");
+        foreach (var (key, value) in launch.Env ?? new Dictionary<string, string>()) psi.Environment[key] = value;
 
         var process = Process.Start(psi) ?? throw new SidecarException("The download service could not start.");
         var client = new SidecarClient(process.StandardInput.BaseStream, process.StandardOutput.BaseStream) { _process = process };

@@ -39,7 +39,15 @@ if (Test-Path vendor\yt-dlp.exe) {
 $env:Path = "$runtime;$env:Path"
 $env:npm_config_cache = Join-Path $runtime 'npm-cache'
 Push-Location $app
-try { Invoke-Checked (Join-Path $runtime 'npm.cmd') ci --omit=dev --no-audit --no-fund }
+# ffmpeg-static downloads ffmpeg from a GitHub release in its install script, which flakes; retry.
+try {
+    foreach ($attempt in 1..3) {
+        & (Join-Path $runtime 'npm.cmd') ci --omit=dev --no-audit --no-fund
+        if ($LASTEXITCODE -eq 0) { break }
+        if ($attempt -eq 3) { throw "npm ci exited with $LASTEXITCODE" }
+        Write-Warning "npm ci failed ($LASTEXITCODE), retrying"
+    }
+}
 finally { Pop-Location }
 
 # Licenses of the bundled media dependencies.

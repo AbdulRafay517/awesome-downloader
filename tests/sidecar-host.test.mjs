@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdtemp, readFile, rm, access } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, rm, access, writeFile } from 'node:fs/promises';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
@@ -10,11 +10,12 @@ import { createLineReader } from '../sidecar/protocol.mjs';
 const host = path.join(import.meta.dirname, '..', 'sidecar', 'host.mjs');
 const TIMEOUT = 20000;
 
-async function startHost(t) {
+async function startHost(t, { args = [], seed } = {}) {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'sidecar-host-'));
   const dataDir = path.join(dir, 'data'), downloadDir = path.join(dir, 'dl');
-  const child = spawn(process.execPath, [host, '--data-dir', dataDir, '--download-dir', downloadDir, '--app-exe', process.execPath, '--bridge-port', '0'],
-    { stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, APPDATA: path.join(dir, 'appdata') } });
+  await seed?.(dir, dataDir);
+  const child = spawn(process.execPath, [host, '--data-dir', dataDir, '--download-dir', downloadDir, '--app-exe', process.execPath, '--bridge-port', '0', ...args],
+    { stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, APPDATA: path.join(dir, 'appdata'), LOCALAPPDATA: path.join(dir, 'localappdata') } });
   const lines = [], invalid = [], waiters = [];
   const read = createLineReader(message => { lines.push(message); waiters.forEach(check => check()); }, error => invalid.push(error));
   let raw = '';
@@ -48,6 +49,31 @@ test('host emits ready, answers snapshot, and rejects shell actions', { timeout:
   assert.ok(Number.isInteger(result.integration.port) && result.integration.port > 0);
   assert.equal((await h.request('action', { id: 'x', action: 'open' })).error.message, 'This action is handled by the desktop app.');
   assert.equal((await h.request('nope')).error.message, 'Unknown method: nope');
+});
+
+const history = id => JSON.stringify({ version: 1, downloads: [{ id, url: 'http://127.0.0.1:1/f.bin', filename: `${id}.bin`, status: 'complete' }] });
+const seedLegacy = async dir => {
+  const legacy = path.join(dir, 'appdata', 'Awesome Downloader');
+  await mkdir(legacy, { recursive: true });
+  await writeFile(path.join(legacy, 'downloads.json'), history('legacy'));
+};
+const ids = async h => { await h.waitFor(m => m.event === 'ready'); return (await h.request('snapshot')).result.downloads.map(d => d.id); };
+
+test('legacy history is ignored without --import-legacy-history', { timeout: TIMEOUT }, async t => {
+  assert.deepEqual(await ids(await startHost(t, { seed: seedLegacy })), []);
+});
+
+test('legacy history is imported with --import-legacy-history', { timeout: TIMEOUT }, async t => {
+  assert.deepEqual(await ids(await startHost(t, { args: ['--import-legacy-history'], seed: seedLegacy })), ['legacy']);
+});
+
+test('legacy history never overwrites existing history', { timeout: TIMEOUT }, async t => {
+  const h = await startHost(t, { args: ['--import-legacy-history'], seed: async (dir, dataDir) => {
+    await seedLegacy(dir);
+    await mkdir(dataDir, { recursive: true });
+    await writeFile(path.join(dataDir, 'downloads.json'), history('current'));
+  } });
+  assert.deepEqual(await ids(h), ['current']);
 });
 
 test('bridge downloads wait for uiReady, then emit openProgress', { timeout: TIMEOUT }, async t => {
