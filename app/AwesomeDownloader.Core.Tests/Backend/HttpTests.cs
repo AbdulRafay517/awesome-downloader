@@ -187,4 +187,28 @@ public sealed class HttpTests
         var e = await Assert.ThrowsAsync<IOException>(async () => _ = await body.ReadAsync(buf, ct));
         Assert.Equal("Connection timed out.", e.Message);
     }
+
+    [Theory]
+    [InlineData("Wed, 21 Oct 2015 07:28:00 GMT")]
+    [InlineData("Wed,  21 Oct 2015 07:28:00 GMT")]
+    [InlineData("wed, 21 oct 2015 07:28:00 gmt")]
+    public async Task ValidatorKeepsRawLastModified(string lastModified)
+    {
+        await using var a = TestServer.Start((_, res) => Empty(res, 200, ("content-length", "7"), ("etag", "W/\"x\""), ("last-modified", lastModified)));
+        var info = await Http.ProbeAsync(a.Url + "/f", NoHeaders, CancellationToken.None);
+        Assert.Equal(lastModified, info.Validator);
+    }
+
+    [Fact]
+    public void RetryAfterHugeSecondsDoesNotOverflow() =>
+        Assert.True(Http.RetryAfter("99999999999999999999999", DateTimeOffset.UtcNow) > TimeSpan.FromSeconds(60));
+
+    [Fact]
+    public async Task ThrowingHandlerFailsAtDispose()
+    {
+        var server = TestServer.Start((_, _) => throw new InvalidOperationException("boom"));
+        try { await Http.SendAsync(server.Url + "/f", HttpMethod.Get, NoHeaders, CancellationToken.None); } catch (HttpRequestException) { }
+        var e = await Assert.ThrowsAsync<InvalidOperationException>(async () => await server.DisposeAsync());
+        Assert.Equal("boom", e.Message);
+    }
 }

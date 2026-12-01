@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Text.RegularExpressions;
 
@@ -74,8 +75,9 @@ public static partial class Http
                 continue;
             }
 
-            var responseHeaders = message.Headers.Concat(message.Content.Headers)
-                .ToDictionary(h => h.Key.ToLowerInvariant(), h => string.Join(", ", h.Value));
+            // NonValidated keeps the server's raw strings; typed enumeration would reformat dates, which breaks resume validators.
+            var responseHeaders = message.Headers.NonValidated.Concat(message.Content.Headers.NonValidated)
+                .ToDictionary(h => h.Key.ToLowerInvariant(), h => h.Value.ToString());
             return new HttpResponse(status, responseHeaders, url, message);
         }
     }
@@ -131,8 +133,8 @@ public static partial class Http
         if (string.IsNullOrWhiteSpace(value)) return null;
         var v = value.Trim();
         TimeSpan span;
-        if (v.All(char.IsAsciiDigit)) span = long.TryParse(v, out var s) ? TimeSpan.FromSeconds(s) : TimeSpan.MaxValue;
-        else if (DateTimeOffset.TryParse(v, out var date)) span = date - now;
+        if (v.All(char.IsAsciiDigit)) span = long.TryParse(v, out var s) && s < 1_000_000_000 ? TimeSpan.FromSeconds(s) : TimeSpan.FromDays(365 * 30);
+        else if (DateTimeOffset.TryParse(v, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var date)) span = date - now;
         else return null;
         return span < TimeSpan.Zero ? TimeSpan.Zero : span;
     }

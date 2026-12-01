@@ -36,6 +36,7 @@ public sealed class TestServer : IAsyncDisposable
     private readonly CancellationTokenSource _cts = new();
     private readonly Func<TestRequest, TestResponse, Task> _handler;
     private readonly Task _loop;
+    private Exception? _handlerError;
 
     private TestServer(Func<TestRequest, TestResponse, Task> handler)
     {
@@ -82,7 +83,12 @@ public sealed class TestServer : IAsyncDisposable
                 headers[line[..i].ToLowerInvariant()] = line[(i + 1)..].Trim();
             }
             var res = new TestResponse(socket);
-            await _handler(new TestRequest(first[0], first[1], headers), res);
+            try { await _handler(new TestRequest(first[0], first[1], headers), res); }
+            catch (Exception e)
+            {
+                Interlocked.CompareExchange(ref _handlerError, e, null);
+                throw;
+            }
             await res.EnsureHeadAsync();
             socket.Shutdown(SocketShutdown.Both);
         }
@@ -95,5 +101,6 @@ public sealed class TestServer : IAsyncDisposable
         await _cts.CancelAsync();
         _listener.Stop();
         await _loop;
+        if (_handlerError is { } e) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(e).Throw();
     }
 }
