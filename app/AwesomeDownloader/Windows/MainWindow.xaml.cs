@@ -23,6 +23,7 @@ public sealed partial class MainWindow : Window
     {
         InitializeComponent();
         AppWindow.SetIcon(AppPaths.IconPath);
+        WindowChrome.Apply(this);
         WindowSizing.Apply(this, 805, 465, 760, 450);
         _toastTimer = DispatcherQueue.CreateTimer();
         _toastTimer.IsRepeating = false;

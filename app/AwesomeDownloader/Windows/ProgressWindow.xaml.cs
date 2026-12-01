@@ -24,6 +24,7 @@ public sealed partial class ProgressWindow : Window
 
     private readonly string _id;
     private readonly DispatcherQueueTimer _toastTimer;
+    private readonly TitleBar _titleBar;
     private Mode _mode;
     private bool _closing, _closed, _prompting, _busy;
     private (double Width, double Height) _expanded = (565, 485);
@@ -34,6 +35,7 @@ public sealed partial class ProgressWindow : Window
         _id = id;
         InitializeComponent();
         AppWindow.SetIcon(AppPaths.IconPath);
+        _titleBar = WindowChrome.Apply(this);
         _toastTimer = DispatcherQueue.CreateTimer();
         _toastTimer.IsRepeating = false;
         _toastTimer.Tick += (_, _) => Toast.IsOpen = false;
@@ -80,6 +82,7 @@ public sealed partial class ProgressWindow : Window
         var status = Format.StatusOf(d);
         Title = d.NeedsReview ? "Download File Info" : status == "completed" ? "Download complete"
             : (d.Total is > 0 ? $"{Math.Floor((double)(d.Downloaded ?? 0) / d.Total.Value * 100).ToString(CultureInfo.InvariantCulture)}% " : "") + d.Filename;
+        _titleBar.Title = Title;
         var mode = d.NeedsReview ? Mode.Review : status == "completed" ? Mode.Complete : Mode.Details;
         if (mode != _mode)
         {
@@ -172,11 +175,8 @@ public sealed partial class ProgressWindow : Window
         _segments = next;
         SegmentMap.Children.Clear();
         SegmentMap.ColumnDefinitions.Clear();
-        var fill = new LinearGradientBrush { StartPoint = new(0, 0), EndPoint = new(0, 1) };
-        fill.GradientStops.Add(new GradientStop { Color = global::Windows.UI.Color.FromArgb(255, 0x54, 0xCB, 0xCD), Offset = 0 });
-        fill.GradientStops.Add(new GradientStop { Color = global::Windows.UI.Color.FromArgb(255, 0x29, 0x4E, 0xA2), Offset = 0.5 });
-        fill.GradientStops.Add(new GradientStop { Color = global::Windows.UI.Color.FromArgb(255, 0x4D, 0xC0, 0xD5), Offset = 1 });
-        var divider = new SolidColorBrush(global::Windows.UI.Color.FromArgb(255, 0xB2, 0xC6, 0xDD));
+        var fill = WindowChrome.Brush("AccentFillColorDefaultBrush");
+        var divider = WindowChrome.Brush("ControlStrongStrokeColorDefaultBrush");
         for (var i = 0; i < next.Count; i++)
         {
             SegmentMap.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(next[i].Weight, GridUnitType.Star) });

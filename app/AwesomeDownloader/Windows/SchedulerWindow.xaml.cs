@@ -17,6 +17,7 @@ public sealed partial class SchedulerWindow : Window
     {
         InitializeComponent();
         AppWindow.SetIcon(AppPaths.IconPath);
+        WindowChrome.Apply(this);
         WindowSizing.Apply(this, 550, 430, 500, 360);
         App.Current.SnapshotChanged += OnSnapshot;
         Closed += (_, _) =>

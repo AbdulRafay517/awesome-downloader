@@ -88,10 +88,11 @@ These were raised by the Copilot reviewer on PR #1 after the internal reviews. F
 Files: `app/AwesomeDownloader/Windows/{Main,Progress,Add,Options,Scheduler,Integration}Window.xaml`.
 
 To do:
-- [ ] Remove `RequestedTheme="Light"` and the root `Background="#F0F0F0"` from all six windows.
-- [ ] Replace hard-coded colors with WinUI theme resources so dark mode stays readable: `LayerFillColorDefaultBrush`, `CardBackgroundFillColorDefaultBrush`, `CardStrokeColorDefaultBrush`, `ControlStrokeColorDefaultBrush`, `TextFillColorSecondaryBrush`, and an accent brush for the progress and segment bars.
-- [ ] Set `SystemBackdrop = new MicaBackdrop()` on each window. Extend content into the title bar, or make the title bar area transparent, so Mica shows.
-- [ ] Make sure dialogs follow the theme. Today `ShowDialogAsync` copies `root.RequestedTheme`; with the system theme it should inherit.
+- [x] Remove `RequestedTheme="Light"` and the root `Background="#F0F0F0"` from all six windows.
+- [x] Replace hard-coded colors with WinUI theme resources so dark mode stays readable: `LayerFillColorDefaultBrush`, `CardBackgroundFillColorDefaultBrush`, `CardStrokeColorDefaultBrush`, `ControlStrokeColorDefaultBrush`, `TextFillColorSecondaryBrush`, and an accent brush for the progress and segment bars.
+- [x] Set `SystemBackdrop = new MicaBackdrop()` on each window. Extend content into the title bar, or make the title bar area transparent, so Mica shows.
+  - Done in `WindowChrome.Apply`: Mica, content extended into the title bar, and the WinUI `TitleBar` control for the icon, title and drag area. Code-built brushes (Integration cards, the segment bar) are looked up at render time, so a live light/dark switch reaches them on their next re-render.
+- [x] Make sure dialogs follow the theme. Today `ShowDialogAsync` copies `root.RequestedTheme`; with the system theme it should inherit.
 - [ ] On Windows 10, Mica isn't supported and the app falls back to a solid background. That is acceptable, since the app's minimum is 10.0.17763.
 - [ ] Verify light and dark mode with screenshots of every window. This was a deliberate departure from the Electron look, so call it out in the PR.
 

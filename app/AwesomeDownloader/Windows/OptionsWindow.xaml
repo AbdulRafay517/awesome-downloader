@@ -5,7 +5,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     Title="Options">
     <!-- renderer #settings-dialog. -->
-    <Grid Background="#F0F0F0" RequestedTheme="Light" Padding="12,8" RowSpacing="8">
+    <Grid Padding="12,8" RowSpacing="8">
         <Grid.RowDefinitions>
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
@@ -15,7 +15,7 @@
                 <StackPanel Spacing="6">
                     <TextBlock Text="General" FontWeight="SemiBold" />
                     <CheckBox x:Name="StartWithWindows" Content="Start Awesome Downloader with Windows and keep it in the system tray" />
-                    <TextBlock Text="Automatic startup stays in the tray until you open the app or start a download." Foreground="#555555" FontSize="12" TextWrapping="Wrap" />
+                    <TextBlock Text="Automatic startup stays in the tray until you open the app or start a download." Foreground="{ThemeResource TextFillColorSecondaryBrush}" FontSize="12" TextWrapping="Wrap" />
                 </StackPanel>
                 <StackPanel Spacing="6">
                     <TextBlock Text="Save to" FontWeight="SemiBold" />
@@ -35,11 +35,11 @@
                                AutomationProperties.Name="Maximum simultaneous downloads:" />
                     <NumberBox x:Name="Connections" Header="Maximum connections per file:" Minimum="1" Maximum="16" SpinButtonPlacementMode="Inline"
                                AutomationProperties.Name="Maximum connections per file:" />
-                    <TextBlock Text="Multiple connections require server support for byte ranges." Foreground="#555555" FontSize="12" TextWrapping="Wrap" />
+                    <TextBlock Text="Multiple connections require server support for byte ranges." Foreground="{ThemeResource TextFillColorSecondaryBrush}" FontSize="12" TextWrapping="Wrap" />
                     <NumberBox x:Name="SpeedLimit" Header="Speed limit (KB/s, 0 = unlimited):" Minimum="0" Maximum="10000000" SpinButtonPlacementMode="Inline"
                                AutomationProperties.Name="Speed limit (KB/s, 0 = unlimited):" />
                 </StackPanel>
-                <TextBlock x:Name="Error" Foreground="#B00020" TextWrapping="Wrap" Visibility="Collapsed" />
+                <TextBlock x:Name="Error" Foreground="{ThemeResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Visibility="Collapsed" />
             </StackPanel>
         </ScrollViewer>
         <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">

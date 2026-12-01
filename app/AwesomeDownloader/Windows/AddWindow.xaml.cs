@@ -14,6 +14,7 @@ public sealed partial class AddWindow : Window
     {
         InitializeComponent();
         AppWindow.SetIcon(AppPaths.IconPath);
+        WindowChrome.Apply(this);
         WindowSizing.Apply(this, 565, 430, 520, 390);
         Closed += (_, _) => _closed = true;
         SaveTo.Text = App.Current.Snapshot?.Settings.DefaultDirectory ?? "";
