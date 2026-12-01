@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using System.ComponentModel;
 using System.Diagnostics;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -184,30 +183,31 @@ public sealed class MediaTests
         Assert.Contains("Could not combine video and audio", d.Error);
     }
 
-    private static int[] FfmpegPids(string path)
-    {
-        var pids = new List<int>();
-        foreach (var p in Process.GetProcessesByName("ffmpeg"))
-            using (p)
-                try { if (string.Equals(p.MainModule?.FileName, path, StringComparison.OrdinalIgnoreCase)) pids.Add(p.Id); }
-                catch (Exception e) when (e is Win32Exception or InvalidOperationException) { /* Exited or inaccessible: not ours. */ }
-        return [.. pids];
-    }
-
     [Fact]
     public async Task CancellationKillsFfmpeg()
     {
-        var ffmpeg = Ffmpeg;
-        var before = FfmpegPids(ffmpeg);
         using var cts = new CancellationTokenSource();
-        // An endless real-time source: ffmpeg only stops when the wrapper kills it.
-        var run = Media.RunFfmpegAsync(ffmpeg, ["-nostdin", "-v", "error", "-re", "-f", "lavfi", "-i", "sine", "-f", "null", "-"], "Could not run", cts.Token);
         var pid = 0;
-        await Until(() => (pid = FfmpegPids(ffmpeg).Except(before).FirstOrDefault()) != 0, 5000);
-        var watch = Stopwatch.StartNew();
-        await cts.CancelAsync();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run);
-        Assert.InRange(watch.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(5));
-        Assert.DoesNotContain(pid, FfmpegPids(ffmpeg));
+        // An endless real-time source: ffmpeg only stops when the wrapper kills it.
+        var run = Media.RunFfmpegAsync(Ffmpeg, ["-nostdin", "-v", "error", "-re", "-f", "lavfi", "-i", "sine", "-f", "null", "-"], "Could not run", cts.Token,
+            id => Volatile.Write(ref pid, id));
+        try
+        {
+            await Until(() => Volatile.Read(ref pid) != 0, 5000);
+            using var process = Process.GetProcessById(pid);
+            Assert.False(process.HasExited);
+            var watch = Stopwatch.StartNew();
+            await cts.CancelAsync();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run);
+            Assert.InRange(watch.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(5));
+            Assert.True(process.HasExited);
+        }
+        finally
+        {
+            // Never leak the endless ffmpeg when an assertion above fails.
+            await cts.CancelAsync();
+            try { await run; }
+            catch (OperationCanceledException) { }
+        }
     }
 }

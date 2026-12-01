@@ -42,7 +42,7 @@ public static class Media
         }
     }
 
-    internal static async Task RunFfmpegAsync(string ffmpeg, string[] args, string failure, CancellationToken ct)
+    internal static async Task RunFfmpegAsync(string ffmpeg, string[] args, string failure, CancellationToken ct, Action<int>? onStarted = null)
     {
         var info = new ProcessStartInfo(ffmpeg) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true };
         foreach (var arg in args) info.ArgumentList.Add(arg);
@@ -51,6 +51,7 @@ public static class Media
         catch (Win32Exception e) { throw new InvalidOperationException($"{failure}: {e.Message}", e); }
         using (process)
         {
+            onStarted?.Invoke(process.Id);
             var stderr = TailAsync(process.StandardError);
             try { await process.WaitForExitAsync(ct); }
             catch (OperationCanceledException)
