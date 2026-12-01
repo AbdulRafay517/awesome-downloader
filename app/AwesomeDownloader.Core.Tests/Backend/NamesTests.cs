@@ -8,7 +8,10 @@ public sealed class NamesTests
     public void ReservedWindowsNamesAreSanitized()
     {
         Assert.Equal("download_con.txt", Names.SafeFilename("con.txt"));
-        Assert.Equal("a_b_.txt", Names.SafeFilename("a:b?.txt"));
+        Assert.Equal("b_.txt", Names.SafeFilename("a:b?.txt"));
+        Assert.Equal("foo.txt", Names.SafeFilename("C:foo.txt"));
+        Assert.Equal("download_file", Names.SafeFilename("C:"));
+        Assert.Equal("a_b.txt", Names.SafeFilename("dir\\a:b.txt"));
         Assert.Equal("x", Names.SafeFilename("x. . "));
     }
 

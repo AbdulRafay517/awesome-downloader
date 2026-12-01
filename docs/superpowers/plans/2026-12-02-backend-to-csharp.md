@@ -114,7 +114,7 @@ scripts/fetch-tools.ps1                              replaces fetch-node.ps1: ff
   - `static class HistoryStore { Task<(EngineSettings?, List<DownloadState>)> LoadAsync(string path); Task SaveAsync(string path, EngineSettings s, IReadOnlyList<DownloadState> d); }`: atomic write via `.tmp`, then `File.Move(overwrite:true)`. Saves are serialized through one `SemaphoreSlim`.
 
 - [ ] **Step 1: Write the failing tests.**
-  - `ReservedWindowsNamesAreSanitized`: `SafeFilename("con.txt") == "download_con.txt"`, `SafeFilename("a:b?.txt") == "a_b_.txt"`, `SafeFilename("x. . ") == "x"`.
+  - `ReservedWindowsNamesAreSanitized`: `SafeFilename("con.txt") == "download_con.txt"`, `SafeFilename("a:b?.txt") == "b_.txt"` (win32 basename strips the `a:` drive prefix, as in JS), `SafeFilename("x. . ") == "x"`.
   - `LongFilenamesKeepExtension`: 300×"a" + ".mp4" → length 180, ending in ".mp4".
   - `MalformedExtendedFilenameFallsBackToPlain`: `SuggestedName("http://h/p/x.bin", "attachment; filename*=UTF-8''%E0%A4%A; filename=\"plain.zip\"") == "plain.zip"`; no disposition → `"x.bin"`.
   - `CategoryForMapsExtensions`: `.mkv` → Video, `.flac` → Audio, `.iso` → Archives, `.epub` → Documents, `.msix` → Programs, `.xyz` → Other.

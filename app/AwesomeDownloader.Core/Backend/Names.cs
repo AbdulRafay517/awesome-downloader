@@ -12,21 +12,22 @@ public static partial class Names
         ("Video", VideoRe()), ("Audio", AudioRe()), ("Archives", ArchiveRe()), ("Documents", DocumentRe()), ("Programs", ProgramRe())
     ];
 
-    [GeneratedRegex(@"\.(mp4|webm|mkv|mov|avi|m4v)$", RegexOptions.IgnoreCase)] private static partial Regex VideoRe();
-    [GeneratedRegex(@"\.(mp3|m4a|aac|flac|ogg|wav)$", RegexOptions.IgnoreCase)] private static partial Regex AudioRe();
-    [GeneratedRegex(@"\.(zip|7z|rar|tar|gz|iso)$", RegexOptions.IgnoreCase)] private static partial Regex ArchiveRe();
-    [GeneratedRegex(@"\.(pdf|docx?|xlsx?|pptx?|txt|csv|epub)$", RegexOptions.IgnoreCase)] private static partial Regex DocumentRe();
-    [GeneratedRegex(@"\.(exe|msi|msix)$", RegexOptions.IgnoreCase)] private static partial Regex ProgramRe();
-    [GeneratedRegex(@"[<>:""/\\|?*\x00-\x1f]")] private static partial Regex InvalidCharsRe();
+    [GeneratedRegex(@"\.(mp4|webm|mkv|mov|avi|m4v)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)] private static partial Regex VideoRe();
+    [GeneratedRegex(@"\.(mp3|m4a|aac|flac|ogg|wav)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)] private static partial Regex AudioRe();
+    [GeneratedRegex(@"\.(zip|7z|rar|tar|gz|iso)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)] private static partial Regex ArchiveRe();
+    [GeneratedRegex(@"\.(pdf|docx?|xlsx?|pptx?|txt|csv|epub)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)] private static partial Regex DocumentRe();
+    [GeneratedRegex(@"\.(exe|msi|msix)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)] private static partial Regex ProgramRe();
+    [GeneratedRegex(@"[<>:""/\\|?*\x00-\x1f]", RegexOptions.CultureInvariant)] private static partial Regex InvalidCharsRe();
     [GeneratedRegex(@"[. ]+$")] private static partial Regex TrailingRe();
-    [GeneratedRegex(@"^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)", RegexOptions.IgnoreCase)] private static partial Regex ReservedRe();
-    [GeneratedRegex(@"filename\*\s*=\s*(?:""([^""]*)""|([^;]*))", RegexOptions.IgnoreCase)] private static partial Regex ExtendedRe();
-    [GeneratedRegex(@"filename=""([^""]+)""|filename=([^;]+)", RegexOptions.IgnoreCase)] private static partial Regex PlainRe();
-    [GeneratedRegex(@"^UTF-8'[^']*'(.*)$", RegexOptions.IgnoreCase | RegexOptions.Singleline)] private static partial Regex Utf8ValueRe();
+    [GeneratedRegex(@"^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)] private static partial Regex ReservedRe();
+    [GeneratedRegex(@"filename\*\s*=\s*(?:""([^""]*)""|([^;]*))", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)] private static partial Regex ExtendedRe();
+    [GeneratedRegex(@"filename=""([^""]+)""|filename=([^;]+)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)] private static partial Regex PlainRe();
+    [GeneratedRegex(@"^UTF-8'[^']*'(.*)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Singleline)] private static partial Regex Utf8ValueRe();
 
     public static string SafeFilename(string? value)
     {
         var raw = string.IsNullOrEmpty(value) ? "download" : value;
+        if (raw.Length >= 2 && raw[1] == ':' && char.IsAsciiLetter(raw[0])) raw = raw[2..];
         var parts = raw.Split('\\', '/');
         var last = parts.LastOrDefault(p => p.Length > 0) ?? "";
         var name = TrailingRe().Replace(InvalidCharsRe().Replace(last, "_"), "");

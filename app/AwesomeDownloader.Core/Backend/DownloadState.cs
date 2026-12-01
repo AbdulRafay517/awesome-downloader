@@ -37,7 +37,8 @@ public sealed class DownloadState
     public string Directory { get; set; } = "";
     public string CreatedAt { get; set; } = "";
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? CompletedAt { get; set; }
-    public List<SegmentState> Segments { get; set; } = [];
+    public List<SegmentState> Segments { get => _segments; set => _segments = value ?? []; }
+    private List<SegmentState> _segments = [];
     public string? Validator { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? Resumable { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Kind { get; set; }
@@ -63,6 +64,8 @@ public sealed class EngineSettings
     public bool ConfirmBrowserDownloads { get; set; } = true;
     public bool HideCompletionDialog { get; set; }
     public bool StartWithWindows { get; set; } = true;
+
+    public static EngineSettings Defaults(string downloadDirectory) => new() { DefaultDirectory = downloadDirectory };
 
     public EngineSettings Clone() => new()
     {
@@ -147,35 +150,50 @@ public static class HistoryStore
         public List<DownloadState>? Downloads { get; set; }
     }
 
-    public static async Task<(EngineSettings?, List<DownloadState>)> LoadAsync(string path)
+    public static async Task<(JsonElement? Settings, List<DownloadState> Downloads)> LoadAsync(string path)
     {
-        string text;
-        try { text = await File.ReadAllTextAsync(path); }
-        catch (FileNotFoundException) { return (null, []); }
-        catch (DirectoryNotFoundException) { return (null, []); }
         try
         {
-            var doc = JsonSerializer.Deserialize<Document>(text, Json) ?? new Document();
-            var downloads = doc.Downloads ?? [];
-            foreach (var d in downloads)
+            var text = await File.ReadAllTextAsync(path);
+            using var doc = JsonDocument.Parse(text);
+            JsonElement? settings = null;
+            var downloads = new List<DownloadState>();
+            if (doc.RootElement.ValueKind == JsonValueKind.Object)
             {
-                if (Transient.Contains(d.Status)) d.Status = "paused";
-                d.Speed = 0;
+                if (doc.RootElement.TryGetProperty("settings", out var s) && s.ValueKind == JsonValueKind.Object) settings = s.Clone();
+                if (doc.RootElement.TryGetProperty("downloads", out var list) && list.ValueKind == JsonValueKind.Array)
+                    foreach (var item in list.EnumerateArray())
+                    {
+                        if (item.ValueKind == JsonValueKind.Null) continue;
+                        var d = item.Deserialize<DownloadState>(Json) ?? throw new JsonException("Invalid download entry.");
+                        StripHeaders(d);
+                        if (Transient.Contains(d.Status)) d.Status = "paused";
+                        d.Speed = 0;
+                        downloads.Add(d);
+                    }
             }
-            return (doc.Settings, downloads);
+            return (settings, downloads);
         }
-        catch (JsonException e)
+        catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException) { return (null, []); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
         {
             throw new InvalidOperationException($"Could not load download history: {e.Message}", e);
         }
     }
 
+    private static void StripHeaders(DownloadState d)
+    {
+        if (d.Extra is null) return;
+        foreach (var key in d.Extra.Keys.Where(k => k.Equals("headers", StringComparison.OrdinalIgnoreCase)).ToList()) d.Extra.Remove(key);
+    }
+
     public static async Task SaveAsync(string path, EngineSettings settings, IReadOnlyList<DownloadState> downloads)
     {
-        var content = JsonSerializer.Serialize(new Document { Settings = settings, Downloads = [.. downloads] }, Json);
         await SaveLock.WaitAsync();
         try
         {
+            foreach (var d in downloads) StripHeaders(d);
+            var content = JsonSerializer.Serialize(new Document { Settings = settings, Downloads = [.. downloads] }, Json);
             var temp = path + ".tmp";
             await File.WriteAllTextAsync(temp, content);
             File.Move(temp, path, overwrite: true);

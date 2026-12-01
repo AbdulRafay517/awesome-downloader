@@ -15,8 +15,8 @@ public sealed class HistoryTests : IDisposable
         var path = Path.Combine(AppContext.BaseDirectory, "Backend", "Fixtures", "node-history.json");
         var (settings, downloads) = await HistoryStore.LoadAsync(path);
 
-        Assert.NotNull(settings);
-        Assert.Equal(3, settings.MaxConcurrent);
+        Assert.Equal(3, settings!.Value.GetProperty("maxConcurrent").GetInt32());
+        var loaded = EngineSettings.Defaults(_dir);
         Assert.Equal(4, downloads.Count);
         Assert.DoesNotContain(downloads, d => d.Status == "downloading");
 
@@ -37,7 +37,7 @@ public sealed class HistoryTests : IDisposable
 
         hls.Extra = new() { ["futureField"] = JsonDocument.Parse("{\"a\":1}").RootElement.Clone() };
         var copy = Path.Combine(_dir, "downloads.json");
-        await HistoryStore.SaveAsync(copy, settings, downloads);
+        await HistoryStore.SaveAsync(copy, loaded, downloads);
         var (_, again) = await HistoryStore.LoadAsync(copy);
         Assert.Equal(1, Assert.Single(again, d => d.Kind == "hls").Extra!["futureField"].GetProperty("a").GetInt32());
         Assert.Equal(hls.PlaylistIdentity, again.Single(d => d.Kind == "hls").PlaylistIdentity);
@@ -82,5 +82,69 @@ public sealed class HistoryTests : IDisposable
         Assert.Equal(_dir, next.CategoryDirectories["Video"]);
         Assert.Equal(3, current.MaxConcurrent);
         Assert.Empty(current.CategoryDirectories);
+    }
+
+    private async Task<(JsonElement? Settings, List<DownloadState> Downloads)> LoadText(string json)
+    {
+        var path = Path.Combine(_dir, "in.json");
+        await File.WriteAllTextAsync(path, json, TestContext.Current.CancellationToken);
+        return await HistoryStore.LoadAsync(path);
+    }
+
+    [Fact]
+    public async Task EmptySettingsKeepConstructorDefaults()
+    {
+        var (settings, _) = await LoadText("{\"version\":1,\"settings\":{},\"downloads\":[]}");
+        Assert.Equal(_dir, EngineSettings.Validate(EngineSettings.Defaults(_dir), settings!.Value).DefaultDirectory);
+    }
+
+    [Fact]
+    public async Task NullSegmentsAndNullEntriesAreTolerated()
+    {
+        var (_, downloads) = await LoadText("{\"downloads\":[null,{\"id\":\"a\",\"segments\":null}]}");
+        Assert.Equal("a", Assert.Single(downloads).Id);
+        Assert.Empty(downloads[0].Segments);
+    }
+
+    [Theory]
+    [InlineData("{not json")]
+    [InlineData("{\"downloads\":[{\"downloaded\":\"x\"}]}")]
+    public async Task CorruptHistoryIsWrapped(string json)
+    {
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => LoadText(json));
+        Assert.StartsWith("Could not load download history: ", ex.Message);
+    }
+
+    [Fact]
+    public async Task UnreadablePathIsWrapped()
+    {
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => HistoryStore.LoadAsync(_dir));
+        Assert.StartsWith("Could not load download history: ", ex.Message);
+    }
+
+    [Fact]
+    public async Task HeadersInHistoryFileNeverRoundTrip()
+    {
+        var (_, downloads) = await LoadText("{\"version\":1,\"settings\":{},\"downloads\":[{\"id\":\"a\",\"headers\":{\"cookie\":\"zq-secret-77\"}}]}");
+        var path = Path.Combine(_dir, "out.json");
+        await HistoryStore.SaveAsync(path, EngineSettings.Defaults(_dir), downloads);
+        var text = await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken);
+        Assert.DoesNotContain("zq-secret-77", text);
+        Assert.DoesNotContain("headers", text);
+    }
+
+    [Fact]
+    public async Task ConcurrentSavesLeaveLastRequestedStateOnDisk()
+    {
+        var path = Path.Combine(_dir, "race.json");
+        var tasks = new List<Task>();
+        for (var i = 0; i < 50; i++)
+        {
+            var state = new DownloadState { Id = "1", Url = "http://h/x", Downloaded = i };
+            tasks.Add(HistoryStore.SaveAsync(path, EngineSettings.Defaults(_dir), [state]));
+        }
+        await Task.WhenAll(tasks);
+        var (_, downloads) = await HistoryStore.LoadAsync(path);
+        Assert.Equal(49, Assert.Single(downloads).Downloaded);
     }
 }
