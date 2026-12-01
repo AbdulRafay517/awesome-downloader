@@ -2,4 +2,5 @@
   <Project Path="AwesomeDownloader/AwesomeDownloader.csproj" />
   <Project Path="AwesomeDownloader.Core/AwesomeDownloader.Core.csproj" />
   <Project Path="AwesomeDownloader.Core.Tests/AwesomeDownloader.Core.Tests.csproj" />
+  <Project Path="AwesomeDownloader.NativeHost/AwesomeDownloader.NativeHost.csproj" />
 </Solution>
