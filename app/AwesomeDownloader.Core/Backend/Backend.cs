@@ -87,7 +87,8 @@ public sealed class BackendHost : IAsyncDisposable
         }
         catch
         {
-            await host.ShutdownAsync(Timeout.InfiniteTimeSpan);
+            // Bounded: a hung dispose must not keep the "could not start" message from showing.
+            await host.ShutdownAsync(TimeSpan.FromSeconds(5));
             throw;
         }
     }
@@ -149,7 +150,7 @@ public sealed class BackendHost : IAsyncDisposable
             case "integration":
                 await ConnectBrowsersAsync();
                 return IntegrationInfo();
-            case "registerBrowser": return await BrowserIntegration.RegisterBrowserAsync(Str(p, "browser") ?? "", Str(p, "extensionId") ?? "", _ctx);
+            case "registerBrowser": return await Locked(() => BrowserIntegration.RegisterBrowserAsync(Str(p, "browser") ?? "", Str(p, "extensionId") ?? "", _ctx));
             case "browserSetup": return await BrowserSetupAsync(Str(p, "action"), Str(p, "browser"));
             case "uiReady":
                 _uiReady.TrySetResult();
@@ -164,7 +165,7 @@ public sealed class BackendHost : IAsyncDisposable
         if (action == "store")
         {
             if (!BrowserIntegration.StoreBrowser(browser)) throw new InvalidOperationException("Store setup is unavailable for this browser.");
-            await BrowserIntegration.RegisterBrowserAsync(browser!, BrowserIntegration.ExtensionId, _ctx);
+            await Locked(() => BrowserIntegration.RegisterBrowserAsync(browser!, BrowserIntegration.ExtensionId, _ctx));
             return BrowserIntegration.OpenExtensionStore(browser!, _env);
         }
         if (action == "open") return BrowserIntegration.OpenBrowser(browser ?? "", _env);
@@ -172,16 +173,30 @@ public sealed class BackendHost : IAsyncDisposable
         var firefox = browser == "Firefox";
         if (firefox && (action == "prepare" || !Path.Exists(_firefoxPath)))
         {
-            await BrowserIntegration.RegisterBrowserAsync(browser!, BrowserIntegration.FirefoxId, _ctx);
-            if (action == "prepare") await ConnectBrowsersAsync();
+            await Locked(async () =>
+            {
+                await BrowserIntegration.RegisterBrowserAsync(browser!, BrowserIntegration.FirefoxId, _ctx);
+                if (action == "prepare") await ScanAsync();
+                return true;
+            });
         }
         return new { extensionPath = firefox ? _firefoxPath : Path.Combine(_integrationRoot, "extension") };
     }
 
-    private async Task ConnectBrowsersAsync()
+    // ponytail: one semaphore serializes every scan and registration, so the timer and a UI request never race on the same
+    // manifest or registry key.
+    private async Task<T> Locked<T>(Func<Task<T>> work)
     {
-        // ponytail: one scan at a time, so the timer and a UI request never race on the same manifest or registry key.
         await _scanLock.WaitAsync();
+        try { return await work(); }
+        finally { _scanLock.Release(); }
+    }
+
+    private Task ConnectBrowsersAsync() => Locked(async () => { await ScanAsync(); return true; });
+
+    // Caller holds _scanLock.
+    private async Task ScanAsync()
+    {
         try
         {
             var inspected = await BrowserIntegration.ConnectInstalledBrowsersAsync(_ctx, includeSetupState: true);
@@ -197,13 +212,15 @@ public sealed class BackendHost : IAsyncDisposable
             lock (_gate) { _browsers = browsers; _connectionError = ""; }
         }
         catch (Exception e) { lock (_gate) _connectionError = e.Message; }
-        finally { _scanLock.Release(); }
     }
 
     private async Task RescanAsync()
     {
         if (Volatile.Read(ref _shutdown) is not null) return;
-        await ConnectBrowsersAsync();
+        // Timer ticks that arrive while a scan is still running are dropped rather than queued.
+        if (!await _scanLock.WaitAsync(0)) return;
+        try { await ScanAsync(); }
+        finally { _scanLock.Release(); }
         RaiseChanged();
     }
 

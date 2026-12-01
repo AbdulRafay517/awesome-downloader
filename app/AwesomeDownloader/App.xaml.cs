@@ -16,6 +16,7 @@ public partial class App : Application
     private static readonly TimeSpan ShutdownTimeout = TimeSpan.FromSeconds(5);
     private const long MaxLogBytes = 1024 * 1024;
     private static readonly string LogPath = Path.Combine(AppPaths.DataDir, "logs", "app.log");
+    private static readonly object LogGate = new();
 
     private readonly DispatcherQueue _ui = DispatcherQueue.GetForCurrentThread();
     private readonly SemaphoreSlim _dialogGate = new(1, 1);
@@ -45,6 +46,7 @@ public partial class App : Application
         // Start over once the log passes 1 MiB.
         try { if (File.Exists(LogPath) && new FileInfo(LogPath).Length > MaxLogBytes) File.Delete(LogPath); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        Trace.Listeners.Add(new AppLogListener());
         // A UI-thread exception would otherwise end the process with nothing in logs\.
         UnhandledException += (_, e) =>
         {
@@ -268,15 +270,32 @@ public partial class App : Application
         catch (Exception e) { Log("UI callback failed", e); }
     });
 
-    // logs\app.log. Logging must never throw.
+    // logs\app.log, the one writer for UI errors and backend Trace output. Logging must never throw; the lock keeps
+    // concurrent writers (UI thread, backend threads) from losing lines to a sharing violation.
     internal static void Log(string context, Exception? e)
     {
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(LogPath)!);
-            File.AppendAllText(LogPath, $"{DateTimeOffset.Now:O} {context}{Environment.NewLine}{e}{Environment.NewLine}");
+            lock (LogGate)
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(LogPath)!);
+                File.AppendAllText(LogPath, $"{DateTimeOffset.Now:O} {context}{Environment.NewLine}{(e is null ? "" : e + Environment.NewLine)}");
+            }
         }
         catch (Exception logError) when (logError is IOException or UnauthorizedAccessException) { }
+    }
+
+    // Routes Trace.TraceError/TraceWarning from Core (BackendHost, DownloadEngine) into app.log; that used to be sidecar.log.
+    private sealed class AppLogListener : TraceListener
+    {
+        public override void TraceEvent(TraceEventCache? cache, string source, TraceEventType type, int id, string? message) =>
+            Log($"{type}: {message}", null);
+
+        public override void TraceEvent(TraceEventCache? cache, string source, TraceEventType type, int id, string? format, params object?[]? args) =>
+            Log($"{type}: {(args is null ? format : string.Format(System.Globalization.CultureInfo.InvariantCulture, format ?? "", args))}", null);
+
+        public override void Write(string? message) => Log(message ?? "", null);
+        public override void WriteLine(string? message) => Log(message ?? "", null);
     }
 
     // Every dialog in the app goes through this gate: WinUI allows only one open ContentDialog per XamlRoot.
