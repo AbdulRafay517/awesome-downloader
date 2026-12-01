@@ -147,4 +147,21 @@ public sealed class HistoryTests : IDisposable
         var (_, downloads) = await HistoryStore.LoadAsync(path);
         Assert.Equal(49, Assert.Single(downloads).Downloaded);
     }
+
+    [Fact]
+    public async Task SaveSurvivesBrieflyLockedTarget()
+    {
+        var path = Path.Combine(_dir, "locked.json");
+        await HistoryStore.SaveAsync(path, EngineSettings.Defaults(_dir), [new DownloadState { Id = "1", Url = "http://h/x", Downloaded = 1 }]);
+        Task save;
+        // Like Defender or the indexer, a reader without delete sharing makes the replace fail for a moment.
+        await using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            save = Task.Run(() => HistoryStore.SaveAsync(path, EngineSettings.Defaults(_dir), [new DownloadState { Id = "1", Url = "http://h/x", Downloaded = 2 }]), TestContext.Current.CancellationToken);
+            await Task.Delay(100, TestContext.Current.CancellationToken);
+        }
+        await save;
+        var (_, downloads) = await HistoryStore.LoadAsync(path);
+        Assert.Equal(2, Assert.Single(downloads).Downloaded);
+    }
 }

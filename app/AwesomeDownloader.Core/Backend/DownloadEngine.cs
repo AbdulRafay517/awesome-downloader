@@ -151,6 +151,8 @@ public sealed partial class DownloadEngine : IAsyncDisposable
     {
         // A browser SABR session becomes the equivalent yt-dlp download; MapSabr validates and overrides url and formats.
         var sabr = Prop(p, "sabr") is { } session ? Backend.YouTube.MapSabr(session) : default((string Url, string YoutubeFormat, string OutputFormat)?);
+        if (sabr is not null && Prop(p, "urls") is { } sabrUrls && (sabrUrls.ValueKind != JsonValueKind.Array || sabrUrls.GetArrayLength() != 1))
+            throw new InvalidOperationException("A SABR session requires exactly one YouTube stream.");
         List<string?>? source = sabr is { } mapped ? [mapped.Url]
             : Prop(p, "urls") is { } urls
             ? urls.ValueKind == JsonValueKind.Array ? [.. urls.EnumerateArray().Select(u => u.ValueKind == JsonValueKind.String ? u.GetString() : null)] : null

@@ -196,7 +196,12 @@ public static class HistoryStore
             var content = JsonSerializer.Serialize(new Document { Settings = settings, Downloads = [.. downloads] }, Json);
             var temp = path + ".tmp";
             await File.WriteAllTextAsync(temp, content);
-            File.Move(temp, path, overwrite: true);
+            // Defender or the indexer can hold the target for a moment; without retries that surfaces as "History checkpoint failed".
+            for (var attempt = 0; ; attempt++)
+            {
+                try { File.Move(temp, path, overwrite: true); break; }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException && attempt < 4) { await Task.Delay(20 << attempt); }
+            }
         }
         finally { SaveLock.Release(); }
     }

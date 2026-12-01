@@ -143,12 +143,15 @@ public static partial class YouTube
 public sealed class YouTubeService(ToolPaths tools)
 {
     private const long WindowMs = 120_000;
+    private static readonly UTF8Encoding Utf8 = new(false);
     private readonly object _gate = new();
     private readonly OrderedDictionary<string, (Task<IReadOnlyList<JsonObject>> Task, long Expires)> _cache = [];
     private int _active;
     private long _rateLimitUntil;
 
-    // The returned choices are shared by every caller of the cached entry: read them, never mutate or re-parent them.
+    internal long RateLimitUntil { get { lock (_gate) return _rateLimitUntil; } }
+
+    // Each caller gets its own copies of the cached choices, free to parent or mutate.
     public async Task<IReadOnlyList<JsonObject>> FormatsAsync(string url, CancellationToken ct)
     {
         var canonical = YouTube.YoutubeUrl(url) ?? throw new InvalidOperationException("A valid YouTube video URL is required.");
@@ -164,23 +167,14 @@ public sealed class YouTubeService(ToolPaths tools)
                 if (_active >= 2) throw new InvalidOperationException("Already checking two videos. Try again shortly.");
                 _active++;
                 // Concurrent callers share this one run, so it never takes a caller's token; each caller waits with its own.
-                task = Task.Run(() => ResolveAsync(ytDlp, canonical));
+                var run = new TaskCompletionSource<IReadOnlyList<JsonObject>>(TaskCreationOptions.RunContinuationsAsynchronously);
+                task = run.Task;
                 _cache[canonical] = (task, now + WindowMs);
                 if (_cache.Count > 20) _cache.RemoveAt(0);
+                _ = Task.Run(() => ResolveAsync(ytDlp, canonical, run));
             }
         }
-        try { return await task.WaitAsync(ct); }
-        catch (Exception e) when (task.IsFaulted)
-        {
-            lock (_gate)
-            {
-                var now = Environment.TickCount64;
-                if (e is YouTubeException { Code: "YOUTUBE_RATE_LIMIT" }) _rateLimitUntil = now + WindowMs;
-                // Retain short-lived failures as well as successes so repeated menu clicks do not hammer the same video.
-                if (_cache.TryGetValue(canonical, out var entry) && entry.Task == task) _cache[canonical] = (task, now + WindowMs);
-            }
-            throw;
-        }
+        return [.. (await task.WaitAsync(ct)).Select(choice => (JsonObject)choice.DeepClone())];
     }
 
     public async Task<YoutubeResult> DownloadAsync(string url, string? formatKey, string directory, int speedLimitKbps,
@@ -238,20 +232,41 @@ public sealed class YouTubeService(ToolPaths tools)
 
     private string YtDlp() => tools.YtDlp is { } path && File.Exists(path) ? path : throw new InvalidOperationException("YouTube support is not included in this build.");
 
-    private async Task<IReadOnlyList<JsonObject>> ResolveAsync(string ytDlp, string url)
+    // Only the run itself re-arms the expiry and the rate-limit window, once, before any caller sees the outcome
+    // (JS: the caller that started the run); cache hits on a failure never extend them.
+    private async Task ResolveAsync(string ytDlp, string url, TaskCompletionSource<IReadOnlyList<JsonObject>> run)
     {
+        IReadOnlyList<JsonObject> choices;
         try
         {
             var raw = await RunAsync(ytDlp, ["--skip-download", "--dump-single-json", url], null, TimeSpan.FromSeconds(45), CancellationToken.None);
             using var doc = JsonDocument.Parse(raw);
-            return YouTube.ChoicesFromInfo(doc.RootElement, url);
+            choices = YouTube.ChoicesFromInfo(doc.RootElement, url);
         }
-        finally { lock (_gate) _active--; }
+        catch (Exception e)
+        {
+            lock (_gate)
+            {
+                _active--;
+                var now = Environment.TickCount64;
+                if (e is YouTubeException { Code: "YOUTUBE_RATE_LIMIT" }) _rateLimitUntil = now + WindowMs;
+                // Retain short-lived failures as well as successes so repeated menu clicks do not hammer the same video.
+                if (_cache.TryGetValue(url, out var entry) && entry.Task == run.Task) _cache[url] = (run.Task, now + WindowMs);
+            }
+            run.SetException(e);
+            return;
+        }
+        lock (_gate) _active--;
+        run.SetResult(choices);
     }
 
     private async Task<string> RunAsync(string ytDlp, IEnumerable<string> args, Action<string>? onLine, TimeSpan? timeout, CancellationToken ct)
     {
-        var info = new ProcessStartInfo(ytDlp) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+        var info = new ProcessStartInfo(ytDlp)
+        {
+            UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true,
+            StandardOutputEncoding = Utf8, StandardErrorEncoding = Utf8,
+        };
         foreach (var arg in (string[])["--ignore-config", "--no-playlist", "--no-colors"]) info.ArgumentList.Add(arg);
         if (tools.Deno is { } deno) { info.ArgumentList.Add("--js-runtimes"); info.ArgumentList.Add("deno:" + deno); }
         foreach (var arg in new[] { "--ffmpeg-location", tools.Ffmpeg }.Concat(args)) info.ArgumentList.Add(arg);

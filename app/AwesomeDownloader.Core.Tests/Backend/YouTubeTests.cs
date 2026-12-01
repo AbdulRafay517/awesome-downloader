@@ -136,7 +136,82 @@ public sealed class YouTubeTests
         Assert.Contains("--merge-output-format mp4 " + Watch, fake.Args());
     }
 
-    // A stand-in yt-dlp: logs its arguments, prints canned JSON, and writes media.mp4 next to `-o`.
+    [Fact]
+    public async Task ConcurrentCallersForOneVideoShareOneRunAndGetTheirOwnCopies()
+    {
+        using var fake = new FakeYtDlp();
+        fake.Hold();
+        var service = new YouTubeService(new ToolPaths("ffmpeg.exe", fake.Path, Deno));
+        var first = service.FormatsAsync(Watch, Ct);
+        await Until(() => fake.Spawns() == 1);
+        var second = service.FormatsAsync("https://youtu.be/wLdZWyLOJCI", Ct);
+        fake.Release();
+        var (a, b) = (await first, await second);
+        Assert.Equal(1, fake.Spawns());
+        Assert.Equal((string?)a[0]["youtubeFormat"], (string?)b[0]["youtubeFormat"]);
+        Assert.NotSame(a[0], b[0]);
+        // Each caller may parent or mutate its copy without affecting later cache hits.
+        _ = new System.Text.Json.Nodes.JsonArray(a[0]);
+        a[1]["title"] = "changed";
+        var again = await service.FormatsAsync(Watch, Ct);
+        _ = new System.Text.Json.Nodes.JsonArray(again[0]);
+        Assert.Equal("Test", (string?)again[1]["title"]);
+        Assert.Equal(1, fake.Spawns());
+    }
+
+    [Fact]
+    public async Task ThirdConcurrentVideoIsRefused()
+    {
+        using var fake = new FakeYtDlp();
+        fake.Hold();
+        var service = new YouTubeService(new ToolPaths("ffmpeg.exe", fake.Path, Deno));
+        var first = service.FormatsAsync(Watch, Ct);
+        var second = service.FormatsAsync("https://www.youtube.com/watch?v=aaaaaaaaaaa", Ct);
+        await Until(() => fake.Spawns() == 2);
+        Assert.Equal("Already checking two videos. Try again shortly.",
+            (await Assert.ThrowsAsync<InvalidOperationException>(() => service.FormatsAsync("https://www.youtube.com/watch?v=bbbbbbbbbbb", Ct))).Message);
+        fake.Release();
+        await first;
+        await second;
+        Assert.Equal(2, fake.Spawns());
+    }
+
+    [Fact]
+    public async Task FailuresAreCachedAndRateLimitIsNotExtendedByRetries()
+    {
+        using var fake = new FakeYtDlp();
+        fake.Fail("ERROR: boom");
+        var service = new YouTubeService(new ToolPaths("ffmpeg.exe", fake.Path, Deno));
+        Assert.Equal("ERROR: boom", (await Assert.ThrowsAsync<InvalidOperationException>(() => service.FormatsAsync(Watch, Ct))).Message);
+        Assert.Equal("ERROR: boom", (await Assert.ThrowsAsync<InvalidOperationException>(() => service.FormatsAsync(Watch, Ct))).Message);
+        Assert.Equal(1, fake.Spawns());
+
+        using var limited = new FakeYtDlp();
+        limited.Fail("ERROR: HTTP Error 429: Too Many Requests");
+        service = new YouTubeService(new ToolPaths("ffmpeg.exe", limited.Path, Deno));
+        Assert.Equal(429, (await Assert.ThrowsAsync<YouTubeException>(() => service.FormatsAsync(Watch, Ct))).StatusCode);
+        var until = service.RateLimitUntil;
+        Assert.True(until > Environment.TickCount64);
+        await Task.Delay(30, Ct);
+        // A cache hit on the failure and a refused other video neither spawn nor re-arm the window.
+        Assert.Equal(429, (await Assert.ThrowsAsync<YouTubeException>(() => service.FormatsAsync(Watch, Ct))).StatusCode);
+        Assert.Equal(429, (await Assert.ThrowsAsync<YouTubeException>(() => service.FormatsAsync("https://www.youtube.com/watch?v=aaaaaaaaaaa", Ct))).StatusCode);
+        Assert.Equal(until, service.RateLimitUntil);
+        Assert.Equal(1, limited.Spawns());
+    }
+
+    [Fact]
+    public async Task SabrRefusesSeveralUrls()
+    {
+        await using var f = await StartAsync();
+        Assert.Equal("A SABR session requires exactly one YouTube stream.", (await Assert.ThrowsAsync<InvalidOperationException>(() => f.Engine.AddAsync(Json(new
+        {
+            urls = new[] { "https://r1.googlevideo.com/a", "https://r1.googlevideo.com/b" }, queueOnly = true,
+            sabr = new { videoId = "wLdZWyLOJCI", audioItag = 140 },
+        })))).Message);
+    }
+
+    // A stand-in yt-dlp: logs each run's arguments, prints canned JSON, and writes media.mp4 next to `-o`.
     private sealed class FakeYtDlp : IDisposable
     {
         private readonly string _dir = Directory.CreateTempSubdirectory("awesome-ytdlp-").FullName;
@@ -148,7 +223,13 @@ public sealed class YouTubeTests
             File.WriteAllText(Path, """
                 @echo off
                 set "HERE=%~dp0"
-                >>"%HERE%args.txt" echo %*
+                rem Concurrent runs share args.txt; retry an append that loses the race for the file. No parentheses around
+                rem `echo %*`: the arguments contain `)`.
+                :log
+                >>"%HERE%args.txt" echo %* || (ping -n 1 127.0.0.1 >nul & goto log)
+                :hold
+                if exist "%HERE%hold" (ping -n 1 127.0.0.1 >nul & goto hold)
+                if exist "%HERE%stderr.txt" (type "%HERE%stderr.txt" 1>&2 & exit /b 1)
                 :loop
                 if "%~1"=="" exit /b 1
                 if "%~1"=="--dump-single-json" (type "%HERE%info.json" & exit /b 0)
@@ -163,6 +244,16 @@ public sealed class YouTubeTests
         }
 
         public string Args() => File.ReadAllText(System.IO.Path.Combine(_dir, "args.txt"));
+        public int Spawns()
+        {
+            // A run may be appending right now; report "not yet" rather than failing the poll.
+            try { return File.Exists(System.IO.Path.Combine(_dir, "args.txt")) ? File.ReadAllLines(System.IO.Path.Combine(_dir, "args.txt")).Length : 0; }
+            catch (IOException) { return -1; }
+        }
+        // Every run blocks (after logging its arguments) until Release().
+        public void Hold() => File.WriteAllText(System.IO.Path.Combine(_dir, "hold"), "");
+        public void Release() => File.Delete(System.IO.Path.Combine(_dir, "hold"));
+        public void Fail(string stderr) => File.WriteAllText(System.IO.Path.Combine(_dir, "stderr.txt"), stderr);
 
         public void Dispose()
         {
