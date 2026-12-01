@@ -18,6 +18,9 @@ public sealed class HlsTests
         Assert.Equal(9, media.Duration);
         Assert.Equal(".mp4", media.Extension);
         Assert.Equal(["https://example.com/v/init.mp4", "https://example.com/v/a.m4s", "https://example.com/v/b.m4s"], media.Urls);
+        // A UTF-8 BOM decodes to U+FEFF; JS trimStart() strips it, so the playlist is still accepted.
+        var bom = Assert.IsType<HlsPlan.Media>(Hls.Parse("\uFEFF#EXTM3U\n#EXTINF:3,\na.ts\n#EXT-X-ENDLIST", "https://example.com/v/index.m3u8"));
+        Assert.Equal(["https://example.com/v/a.ts"], bom.Urls);
     }
 
     [Fact]

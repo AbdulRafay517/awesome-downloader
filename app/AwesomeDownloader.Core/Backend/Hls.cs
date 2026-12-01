@@ -48,12 +48,15 @@ public static partial class Hls
 
     // Number.parseFloat: the longest numeric prefix, NaN (here 0) when there is none.
     private static double ParseFloatPrefix(string s) =>
-        FloatRe().Match(s.TrimStart()) is { Success: true } m && double.TryParse(m.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v : 0;
+        FloatRe().Match(JsTrim(s)) is { Success: true } m && double.TryParse(m.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v : 0;
+
+    // JS trim()/trimStart() also strip U+FEFF (a UTF-8 BOM decodes to it); .NET Trim() does not.
+    private static string JsTrim(string s) => JsTrimRe().Replace(s, "");
 
     public static HlsPlan Parse(string text, string baseUrl)
     {
-        if (!text.TrimStart().StartsWith("#EXTM3U", StringComparison.Ordinal)) throw new InvalidOperationException("The server did not return an HLS playlist.");
-        var lines = LineRe().Split(text).Select(l => l.Trim()).Where(l => l.Length > 0).ToList();
+        if (!JsTrim(text).StartsWith("#EXTM3U", StringComparison.Ordinal)) throw new InvalidOperationException("The server did not return an HLS playlist.");
+        var lines = LineRe().Split(text).Select(JsTrim).Where(l => l.Length > 0).ToList();
         var variants = new List<HlsVariant>();
         var segments = new List<string>();
         Dictionary<string, string>? variant = null;
@@ -139,6 +142,9 @@ public static partial class Hls
 
     [GeneratedRegex(@"^""|""\z")]
     private static partial Regex QuoteRe();
+
+    [GeneratedRegex(@"^[\s\uFEFF]+|[\s\uFEFF]+\z")]
+    private static partial Regex JsTrimRe();
 
     [GeneratedRegex(@"\r?\n")]
     private static partial Regex LineRe();

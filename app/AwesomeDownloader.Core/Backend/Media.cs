@@ -42,7 +42,7 @@ public static class Media
         }
     }
 
-    private static async Task RunFfmpegAsync(string ffmpeg, string[] args, string failure, CancellationToken ct)
+    internal static async Task RunFfmpegAsync(string ffmpeg, string[] args, string failure, CancellationToken ct)
     {
         var info = new ProcessStartInfo(ffmpeg) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true };
         foreach (var arg in args) info.ArgumentList.Add(arg);
@@ -58,6 +58,9 @@ public static class Media
                 try { process.Kill(entireProcessTree: true); }
                 catch (InvalidOperationException) { /* Already exited. */ }
                 await process.WaitForExitAsync(CancellationToken.None);
+                // Observe the reader before the process (and its stderr pipe) is disposed.
+                try { await stderr; }
+                catch (Exception e) when (e is IOException or ObjectDisposedException) { }
                 throw;
             }
             var error = await stderr;
@@ -111,7 +114,7 @@ public sealed partial class DownloadEngine
             {
                 var file = Path.Combine(dir, $"{i}.part");
                 await File.WriteAllBytesAsync(file, [], group.Token);
-                await TransferAsync(d, infos[i], segments[i], file, trackHeaders[i], group.Token, url);
+                await TransferAsync(d, infos[i], segments[i], file, trackHeaders[i], group.Token, url, allowUnrangedFallback: false);
             }
             catch
             {
