@@ -40,7 +40,7 @@ These were raised by the Copilot reviewer on PR #1 after the internal reviews. F
   - Where: `build/installer.nsi:217`.
   - What happens: the directory-name safeguard (`directoryLeave`) runs only when the interactive folder page is left. A silent `/S /D=C:\work\project` install skips it. The install then recursively removes `project\app` and `project\runtime`, and a later uninstall `RMDir /r`s the whole folder.
   - Fix: run the folder normalization unconditionally (in `.onInit`, or before any upgrade or removal), silent installs included.
-  - Done: the Install section now runs the guard for every fresh install (`$previousDir` empty). Upgrades keep their existing folder, because an electron-builder install may sit in `awesome-downloader\` and renaming it would move the install. So the "bare install folder" minor in section 4 is still open. Not yet run: verify `Setup.exe /S /D=C:\some\folder` in the VM.
+  - Done: the Install section runs the `directoryLeave` guard on every install, including silent installs and upgrades. Still to do: verify `Setup.exe /S /D=C:\some\folder` in the VM.
 - [x] **Isolated runs import real history.**
   - Where: `sidecar/host.mjs:34`.
   - What happens: the old `%APPDATA%\Awesome Downloader\downloads.json` is copied into **every** new `--data-dir`, including a scratch dir set through `AWESOME_DOWNLOADER_DATA_DIR`. The engine then resumes queued or due downloads to their saved destinations, so an "isolated" run can write outside its scratch dir.
@@ -100,7 +100,9 @@ To do:
 Fix these opportunistically. None of them blocks a merge.
 
 ### Installer / packaging (`build/installer.nsi`, `scripts/package.ps1`)
-- [ ] **Bare install folder:** an install folder inherited from a legacy install skips the name guard in `directoryLeave`. If that folder has a non-app name, uninstall runs `RMDir /r` on it. The section 1b fix covers fresh installs only. Upgrades need a check that won't relocate a legitimate `awesome-downloader\` folder.
+- [x] **Bare install folder:** an install folder inherited from a legacy install skipped the name guard in `directoryLeave`. If that folder had a non-app name, uninstall ran `RMDir /r` on it.
+  - Fixed: the guard now runs in the Install section for upgrades too. Legacy v0.1.x used `oneClick: false`, so its default folder is `Awesome Downloader` and is unchanged. A custom-named legacy folder gets an `Awesome Downloader` subfolder, after the old uninstaller has cleared the old folder.
+  - VM check: upgrade a v0.1.2 install that was put in a custom folder such as `C:\Tools`.
 - [ ] **Sidecar grace period:** Setup waits a fixed 2 s for the sidecar to exit. Poll until `runtime\node.exe` is unlocked instead, because the sidecar's own backstop is 5 s.
 - [ ] **Stale Run value after upgrade:** after an upgrade where the user unticks Run on the finish page, the Run value and `runtime-path.txt` point at the old Electron exe until the first WinUI launch. Always launch after an upgrade, or write the Run value from the installer.
 - [ ] **App survives the force-kill:** if the app is still running after Setup force-kills it, the install continues. This leads to the NSIS retry dialog or a mixed-version install. Consider aborting.
