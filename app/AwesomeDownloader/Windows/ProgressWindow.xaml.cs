@@ -243,7 +243,7 @@ public sealed partial class ProgressWindow : Window
             await DownloadForm.RememberFolderAsync(RememberCategory.IsChecked == true, category, directory);
             var data = DownloadForm.Payload(filename, directory, category, ReviewDescription.Text.Trim(), queueOnly);
             data["id"] = _id;
-            await App.Current.Sidecar.CallAsync("review", data);
+            await App.Current.Backend.CallAsync("review", data);
             // Start Download continues in this window as the transfer view (Render switches on the snapshot); Download Later closes it.
             if (queueOnly) CloseNow();
         }
@@ -270,7 +270,7 @@ public sealed partial class ProgressWindow : Window
         try
         {
             if (double.IsNaN(SpeedLimit.Value)) throw new InvalidOperationException("Enter a speed limit.");
-            await App.Current.Sidecar.CallAsync("settings", new { speedLimitKbps = SpeedLimit.Value });
+            await App.Current.Backend.CallAsync("settings", new { speedLimitKbps = SpeedLimit.Value });
             Notify("Global speed limit saved.");
         }
         catch (Exception ex)
@@ -284,7 +284,7 @@ public sealed partial class ProgressWindow : Window
     {
         try
         {
-            await App.Current.Sidecar.CallAsync("settings", new { notifyOnComplete = NotifyComplete.IsChecked == true, revealOnComplete = RevealComplete.IsChecked == true });
+            await App.Current.Backend.CallAsync("settings", new { notifyOnComplete = NotifyComplete.IsChecked == true, revealOnComplete = RevealComplete.IsChecked == true });
             CompletionResult.Text = " Saved.";
         }
         catch (Exception ex) { CompletionResult.Text = " " + ex.Message; }
@@ -293,7 +293,7 @@ public sealed partial class ProgressWindow : Window
     private void OnSuppressCompletion(object sender, RoutedEventArgs e) => Guard(async () =>
     {
         var hide = SuppressCompletion.IsChecked == true;
-        try { await App.Current.Sidecar.CallAsync("settings", new { hideCompletionDialog = hide }); }
+        try { await App.Current.Backend.CallAsync("settings", new { hideCompletionDialog = hide }); }
         catch
         {
             SuppressCompletion.IsChecked = !hide;
@@ -357,7 +357,7 @@ public sealed partial class ProgressWindow : Window
             _closing = true;
             try
             {
-                await App.Current.Sidecar.CallAsync("action", new { id = _id, action = "remove" });
+                await App.Current.Backend.CallAsync("action", new { id = _id, action = "remove" });
                 CloseNow();
             }
             catch (Exception e)
@@ -386,7 +386,7 @@ public sealed partial class ProgressWindow : Window
             var latest = Latest;
             _closing = true;
             if (ProgressPolicy.NeedsCloseChoice(latest))
-                await App.Current.Sidecar.CallAsync("action", new { id = _id, action = latest!.NeedsReview ? "remove" : "cancel" });
+                await App.Current.Backend.CallAsync("action", new { id = _id, action = latest!.NeedsReview ? "remove" : "cancel" });
             CloseNow();
         }
         catch (Exception e)

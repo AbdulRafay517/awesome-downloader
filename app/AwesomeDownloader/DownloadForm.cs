@@ -16,7 +16,7 @@ internal static class DownloadForm
     public static async Task RememberFolderAsync(bool remember, string? category, string directory)
     {
         if (!remember || category is null || directory.Length == 0 || App.Current.Snapshot?.Settings is not { } settings) return;
-        await App.Current.Sidecar.CallAsync("settings", new { categoryDirectories = new Dictionary<string, string>(settings.CategoryDirectories) { [category] = directory } });
+        await App.Current.Backend.CallAsync("settings", new { categoryDirectories = new Dictionary<string, string>(settings.CategoryDirectories) { [category] = directory } });
     }
 
     // The engine rejects null directory/category, so absent fields are left out, as the renderer does.

@@ -80,7 +80,7 @@ public sealed partial class AddWindow : Window
             var data = DownloadForm.Payload(filename, directory, category, Description.Text.Trim(), queueOnly);
             data["urls"] = urls;
             if (scheduledAt is not null) data["scheduledAt"] = scheduledAt;
-            var ids = await App.Current.Sidecar.CallAsync<string[]>("add", data);
+            var ids = await App.Current.Backend.CallAsync<string[]>("add", data);
             // A single download that starts now continues in its progress window.
             if (!queueOnly && scheduledAt is null && ids.Length == 1) await App.Current.OpenProgressAsync(ids[0]);
             Close();

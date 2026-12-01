@@ -144,7 +144,7 @@ public sealed partial class MainWindow : Window
                 Shell.Reveal(d.Path, d.Directory ?? "");
                 break;
             default:
-                await App.Current.Sidecar.CallAsync("action", new { id = d.Id, action });
+                await App.Current.Backend.CallAsync("action", new { id = d.Id, action });
                 break;
         }
     }
@@ -329,7 +329,7 @@ public sealed partial class MainWindow : Window
             if (result is null) return;
             if (new FileInfo(result.Path).Length > MaxImportBytes) throw new InvalidOperationException("URL list must be smaller than 2 MiB.");
             var urls = (await File.ReadAllTextAsync(result.Path)).Split('\n').Select(u => u.Trim()).Where(u => u.Length > 0).ToList();
-            await App.Current.Sidecar.CallAsync("add", new { urls, queueOnly = true });
+            await App.Current.Backend.CallAsync("add", new { urls, queueOnly = true });
             await App.Current.ShowDialogAsync($"Imported {urls.Count} downloads.", "The imported downloads are paused. Select Start Queue to begin.", "OK");
         }
         catch (Exception ex) { await App.Current.ShowDialogAsync("Could not import downloads", ex.Message, "OK"); }

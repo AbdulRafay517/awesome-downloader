@@ -35,7 +35,7 @@ public sealed class DownloadState
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Notice { get; set; }
     public string? Path { get; set; }
     public string Directory { get; set; } = "";
-    public string CreatedAt { get; set; } = "";
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? CreatedAt { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? CompletedAt { get; set; }
     public List<SegmentState> Segments { get => _segments; set => _segments = value ?? []; }
     private List<SegmentState> _segments = [];
