@@ -14,7 +14,7 @@ async function startHost(t) {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'sidecar-host-'));
   const dataDir = path.join(dir, 'data'), downloadDir = path.join(dir, 'dl');
   const child = spawn(process.execPath, [host, '--data-dir', dataDir, '--download-dir', downloadDir, '--app-exe', process.execPath, '--bridge-port', '0'],
-    { stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, APPDATA: path.join(dir, 'appdata') } });
+    { stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, APPDATA: path.join(dir, 'appdata'), LOCALAPPDATA: path.join(dir, 'localappdata') } });
   const lines = [], invalid = [], waiters = [];
   const read = createLineReader(message => { lines.push(message); waiters.forEach(check => check()); }, error => invalid.push(error));
   let raw = '';

@@ -214,6 +214,11 @@ FunctionEnd
 
 Section "Install"
   SetDetailsPrint textonly
+  ; A silent /D= install skips the directory page, so apply its folder-name guard here too.
+  ; Upgrades keep the folder they already own.
+  ${If} $previousDir == ""
+    Call directoryLeave
+  ${EndIf}
   Call migrateElectron
   SetOutPath $INSTDIR
   ; Drop the previous app's node_modules so removed packages do not linger.

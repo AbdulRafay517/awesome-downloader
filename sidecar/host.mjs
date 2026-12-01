@@ -19,7 +19,7 @@ const argv = process.argv.slice(2);
 const option = name => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : undefined; };
 const [dataDir, downloadDir, appExe] = ['--data-dir', '--download-dir', '--app-exe'].map(option);
 if (!dataDir || !downloadDir || !appExe) {
-  console.error('Usage: host.mjs --data-dir <dir> --download-dir <dir> --app-exe <path> [--packaged] [--bridge-port <n>]');
+  console.error('Usage: host.mjs --data-dir <dir> --download-dir <dir> --app-exe <path> [--packaged] [--bridge-port <n>] [--import-legacy-history]');
   process.exit(2);
 }
 const packaged = argv.includes('--packaged');
@@ -31,7 +31,8 @@ const fail = (title, error) => emit('error', { title, message: error?.message ??
 
 await fs.mkdir(dataDir, { recursive: true });
 try {
-  if (process.env.APPDATA) await fs.copyFile(path.join(process.env.APPDATA, 'Awesome Downloader', 'downloads.json'), path.join(dataDir, 'downloads.json'), fsConstants.COPYFILE_EXCL);
+  // Opt-in: an isolated --data-dir must never resume the real profile's downloads.
+  if (argv.includes('--import-legacy-history') && process.env.APPDATA) await fs.copyFile(path.join(process.env.APPDATA, 'Awesome Downloader', 'downloads.json'), path.join(dataDir, 'downloads.json'), fsConstants.COPYFILE_EXCL);
 } catch (error) { if (!['ENOENT', 'EEXIST'].includes(error.code)) throw error; }
 
 const engine = await new DownloadEngine({ dataDirectory: dataDir, downloadDirectory: downloadDir }).init();
@@ -102,8 +103,10 @@ const shutdown = () => shutdownPromise ??= (async () => {
   setTimeout(() => process.exit(0), 5000).unref();
   // Release bridge requests parked on the UI so server.close can finish.
   abandonUi(new Error('Desktop app is shutting down.'));
-  try { await bridge?.close(); } catch (error) { console.error(`bridge close failed: ${error.message}`); }
-  try { await engine.close(); } catch (error) { console.error(`engine close failed: ${error.message}`); }
+  // Concurrent: a slow bridge request (e.g. /formats) must not starve engine cleanup past the backstop.
+  const [bridgeClosed, engineClosed] = await Promise.allSettled([bridge?.close(), engine.close()]);
+  if (bridgeClosed.status === 'rejected') console.error(`bridge close failed: ${bridgeClosed.reason?.message}`);
+  if (engineClosed.status === 'rejected') console.error(`engine close failed: ${engineClosed.reason?.message}`);
   process.exit(0);
 })();
 

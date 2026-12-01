@@ -197,6 +197,14 @@ public class SidecarClientTests
         return dir?.FullName ?? throw new InvalidOperationException("package.json not found above test assembly");
     }
 
+    // The host registers every browser it finds under APPDATA/LOCALAPPDATA; a real profile would point
+    // the user's native-messaging registry at manifests this test then deletes.
+    private static Dictionary<string, string> IsolatedProfile(string tmp) => new()
+    {
+        ["APPDATA"] = Path.Combine(tmp, "appdata"),
+        ["LOCALAPPDATA"] = Path.Combine(tmp, "localappdata"),
+    };
+
     [Fact(Timeout = 30000)]
     public async Task Start_runs_real_sidecar_and_shuts_down()
     {
@@ -207,7 +215,7 @@ public class SidecarClientTests
         {
             var launch = new SidecarLaunch(node, Path.Combine(root, "sidecar", "host.mjs"),
                 Path.Combine(tmp, "data"), Path.Combine(tmp, "dl"), node, false,
-                Path.Combine(tmp, "logs", "sidecar.log"), 0);
+                Path.Combine(tmp, "logs", "sidecar.log"), 0, Env: IsolatedProfile(tmp));
             await using var client = SidecarClient.Start(launch);
             var exited = new TaskCompletionSource<int>();
             client.Exited += code => exited.TrySetResult(code);
@@ -237,7 +245,7 @@ public class SidecarClientTests
         {
             var launch = new SidecarLaunch(node, Path.Combine(root, "sidecar", "host.mjs"),
                 Path.Combine(tmp, "data"), Path.Combine(tmp, "dl"), node, false,
-                Path.Combine(tmp, "logs", "sidecar.log"), 0);
+                Path.Combine(tmp, "logs", "sidecar.log"), 0, Env: IsolatedProfile(tmp));
             await using var client = SidecarClient.Start(launch);
             await client.Ready.WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
 
