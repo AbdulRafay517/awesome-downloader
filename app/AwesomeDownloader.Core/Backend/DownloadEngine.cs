@@ -151,7 +151,7 @@ public sealed partial class DownloadEngine : IAsyncDisposable
     {
         // SABR sessions download natively (Sabr.cs); this mapping is the yt-dlp fallback when no session is usable.
         var sabr = Prop(p, "sabr") is { } session ? Backend.YouTube.MapSabr(session) : default((string Url, string YoutubeFormat, string OutputFormat)?);
-        var sabrSession = Prop(p, "sabr") is { } rawSession ? SabrSession.Parse(rawSession) : null;
+        var sabrSession = Prop(p, "sabr") is { } rawSession ? UsableSession(rawSession) : null;
         if (sabr is not null && Prop(p, "urls") is { } sabrUrls && (sabrUrls.ValueKind != JsonValueKind.Array || sabrUrls.GetArrayLength() != 1))
             throw new InvalidOperationException("A SABR session requires exactly one YouTube stream.");
         List<string?>? source = sabr is { } mapped ? [mapped.Url]
@@ -213,6 +213,17 @@ public sealed partial class DownloadEngine : IAsyncDisposable
         RaiseChanged();
         Tick();
         return [.. added.Select(d => d.Id)];
+    }
+
+    // An incomplete or malformed browser session is not an error: MapSabr already chose the yt-dlp fallback.
+    private static SabrSession? UsableSession(JsonElement raw)
+    {
+        try { return SabrSession.Parse(raw); }
+        catch (InvalidOperationException e)
+        {
+            Trace.TraceWarning($"Browser SABR session unusable, using yt-dlp: {e.Message}");
+            return null;
+        }
     }
 
     public async Task<string[]> ReviewAsync(JsonElement p)

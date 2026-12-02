@@ -44,7 +44,9 @@ internal static class SabrStream
         public int LastNum { get; set; } = -1;
         public long FirstStart { get; set; }
         public long LastEnd { get; set; }
-        public bool Finished => EndSegment > 0 && Done.Contains((int)EndSegment);
+        // Segments are written strictly in order, so reaching the last number means none is missing.
+        public bool Finished => EndSegment > 0 && LastNum >= EndSegment;
+        public int Next => !Done.Contains(0) ? 0 : LastNum < 0 ? 1 : LastNum + 1;
     }
 
     private sealed record Pending(Track Track, int Number, bool Init, long StartMs, long DurationMs, long Expected, MemoryStream Data);
@@ -74,7 +76,11 @@ internal static class SabrStream
                     if (++_stalls >= MaxStalls) throw new SabrFatalException("The YouTube stream stopped making progress.");
                     _lastProgress = Stopwatch.GetTimestamp();
                 }
-                if (_policy is { BackoffTimeMs: > 0 } policy) await Task.Delay(policy.BackoffTimeMs, ct);
+                if (_policy is { BackoffTimeMs: > 0 } policy)
+                {
+                    await Task.Delay(policy.BackoffTimeMs, ct);
+                    policy.ClearBackoffTimeMs(); // a backoff applies to the next request only; the cookie stays
+                }
                 await WithRetryAsync(ct);
             }
         }
@@ -98,6 +104,8 @@ internal static class SabrStream
 
         private async Task FetchAsync(CancellationToken ct)
         {
+            // Header ids restart with every response; a partial segment from a failed one must not collect new bytes.
+            _pending.Clear();
             using var idle = CancellationTokenSource.CreateLinkedTokenSource(ct);
             idle.CancelAfter(IdleTimeout);
             using var request = new HttpRequestMessage(HttpMethod.Post, WithParam(_url, "rn", (_requestNumber++).ToString()))
@@ -122,6 +130,11 @@ internal static class SabrStream
             {
                 var status = (int)response.StatusCode;
                 if (status is 401 or 403 or 404 or 410) throw new SabrFatalException($"YouTube refused this browser session (HTTP {status}).");
+                if (status is 301 or 302 or 303 or 307 or 308 && response.Headers.Location is { } location)
+                {
+                    _url = Trusted(location.OriginalString);
+                    throw new IOException("YouTube moved the stream.");
+                }
                 if (status is < 200 or > 299) throw new IOException($"YouTube answered HTTP {status}.");
                 if (response.Content.Headers.ContentType?.MediaType != "application/vnd.yt-ump") throw new IOException("YouTube sent an unexpected response.");
                 await using var body = new MeteredStream(await response.Content.ReadAsStreamAsync(idle.Token), idle);
@@ -132,7 +145,6 @@ internal static class SabrStream
                 catch (OperationCanceledException) when (!ct.IsCancellationRequested) { throw new TimeoutException("The YouTube stream timed out."); }
                 if (body.BytesPerSecond is { } rate) _bandwidth = rate * 0.9;
             }
-            _pending.Clear();
             var initialized = tracks.Where(t => t.FormatId is not null).ToList();
             if (initialized.Count > 0) _playerTimeMs = initialized.All(t => t.FirstNum >= 0) ? initialized.Min(t => t.LastEnd) : 0;
         }
@@ -203,7 +215,7 @@ internal static class SabrStream
                     _policy = Decode(NextRequestPolicy.Parser, payload);
                     break;
                 case UMPPartId.SabrRedirect when Decode(SabrRedirect.Parser, payload) is { Url.Length: > 0 } redirect:
-                    _url = new Uri(Http.ValidUrl(redirect.Url));
+                    _url = Trusted(redirect.Url);
                     break;
                 case UMPPartId.SabrContextUpdate when Decode(SabrContextUpdate.Parser, payload) is { HasType: true, Value.Length: > 0 } update:
                     if (update.WritePolicy == SabrContextUpdate.Types.SabrContextWritePolicy.KeepExisting && _contexts.ContainsKey(update.Type)) break;
@@ -242,16 +254,17 @@ internal static class SabrStream
 
         private async Task FinishSegmentAsync(Pending segment, CancellationTokenSource idle, CancellationToken ct)
         {
-            if (segment.Expected > 0 && segment.Data.Length != segment.Expected) return;
-            if (!segment.Init && segment.DurationMs <= 0) throw new SabrFatalException("YouTube sent a segment without a duration.");
             var track = segment.Track;
+            // Short or out-of-order segments are not written: the buffered range stops before them, so the server sends them again.
+            if (segment.Expected > 0 && segment.Data.Length != segment.Expected || segment.Number != track.Next) return;
+            if (!segment.Init && segment.DurationMs <= 0) throw new SabrFatalException("YouTube sent a segment without a duration.");
             segment.Data.Position = 0;
             await segment.Data.CopyToAsync(track.File, ct);
             track.Done.Add(segment.Number);
             if (!segment.Init)
             {
-                if (track.FirstNum < 0 || segment.Number < track.FirstNum) (track.FirstNum, track.FirstStart) = (segment.Number, segment.StartMs);
-                if (segment.Number > track.LastNum) (track.LastNum, track.LastEnd) = (segment.Number, segment.StartMs + segment.DurationMs);
+                if (track.FirstNum < 0) (track.FirstNum, track.FirstStart) = (segment.Number, segment.StartMs);
+                (track.LastNum, track.LastEnd) = (segment.Number, segment.StartMs + segment.DurationMs);
                 _lastProgress = Stopwatch.GetTimestamp();
                 _stalls = 0;
             }
@@ -261,6 +274,16 @@ internal static class SabrStream
         }
 
         private Track? Find(string key) => tracks.FirstOrDefault(t => t.Format.Key == key);
+
+        // Requests carry the browser's cookies, so the stream may only move to googlevideo over https or stay on its current host.
+        private Uri Trusted(string location)
+        {
+            if (!Uri.TryCreate(_url, location, out var next) || next.UserInfo.Length > 0
+                || !(next.Scheme == Uri.UriSchemeHttps && (next.IdnHost == "googlevideo.com" || next.IdnHost.EndsWith(".googlevideo.com", StringComparison.Ordinal))
+                    || next.Scheme == _url.Scheme && next.Authority == _url.Authority))
+                throw new SabrFatalException("YouTube redirected the stream to an unexpected address.");
+            return next;
+        }
     }
 
     private static string Key(int itag, string? xtags) => $"{itag}:{xtags}";

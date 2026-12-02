@@ -223,6 +223,84 @@ public sealed class SabrStreamTests
     }
 
     [Fact]
+    public async Task OutOfOrderSegmentsAreNotWrittenAhead()
+    {
+        await using var fake = FakeSabr.Ump(
+            [.. Fim(140, 3, "audio/mp4"), .. Seg(1, 140, 1, 0, "aaa"), .. Seg(0, 140, 0, 0, "INIT", init: true), .. Seg(2, 140, 1, 0, "aaa"), .. Seg(3, 140, 3, 10000, "ccc")],
+            Seg(1, 140, 2, 5000, "bbb"),
+            Seg(1, 140, 3, 10000, "ccc"));
+        Assert.Equal("INITaaabbbccc", Encoding.ASCII.GetString((await Download(Session(fake.Url))).Audio));
+    }
+
+    [Fact]
+    public async Task RedirectToForeignHostIsFatal()
+    {
+        await using var fake = FakeSabr.Ump([
+            .. Fim(140, 2, "audio/mp4"), .. Seg(0, 140, 0, 0, "I", init: true), .. Seg(1, 140, 1, 0, "a"),
+            .. UmpTests.Part((int)UMPPartId.SabrRedirect, new SabrRedirect { Url = "https://evil.example/videoplayback?sabr=1" }.ToByteArray())]);
+        Assert.Equal("YouTube redirected the stream to an unexpected address.",
+            (await Assert.ThrowsAsync<SabrFatalException>(() => Download(Session(fake.Url)))).Message);
+        Assert.Single(fake.All);
+    }
+
+    [Fact]
+    public async Task HttpRedirectIsFollowed()
+    {
+        await using var fake = new FakeSabr((_, req, res) => req.Path.StartsWith("/moved?", StringComparison.Ordinal)
+            ? WriteUmp(res, [.. Fim(140, 1, "audio/mp4"), .. Seg(0, 140, 0, 0, "I", init: true), .. Seg(1, 140, 1, 0, "a")])
+            : res.WriteHeadAsync(307, new Dictionary<string, string> { ["location"] = "/moved?sabr=1", ["content-length"] = "0" }));
+        Assert.Equal("Ia", Encoding.ASCII.GetString((await Download(Session(fake.Url))).Audio));
+        Assert.Equal(2, fake.All.Length);
+        Assert.StartsWith("/moved?", fake.All[1].Path);
+    }
+
+    [Fact]
+    public async Task OneTimeBackoffIsNotRepeated()
+    {
+        var times = new ConcurrentQueue<long>();
+        var bodies = new[]
+        {
+            [.. Fim(140, 3, "audio/mp4"), .. Seg(0, 140, 0, 0, "I", init: true), .. Seg(1, 140, 1, 0, "a"), .. Policy(backoffMs: 700)],
+            Seg(1, 140, 2, 5000, "b"),
+            Seg(1, 140, 3, 10000, "c"),
+        };
+        await using var fake = new FakeSabr((n, _, res) =>
+        {
+            times.Enqueue(Stopwatch.GetTimestamp());
+            return WriteUmp(res, bodies[n - 1]);
+        });
+        Assert.Equal("Iabc", Encoding.ASCII.GetString((await Download(Session(fake.Url))).Audio));
+        var t = times.ToArray();
+        Assert.True(Stopwatch.GetElapsedTime(t[0], t[1]) >= TimeSpan.FromMilliseconds(650), "the backoff is honored once");
+        Assert.True(Stopwatch.GetElapsedTime(t[1], t[2]) < TimeSpan.FromMilliseconds(600), "and not repeated");
+    }
+
+    [Fact]
+    public async Task StalePartialSegmentIsDiscardedOnRetry()
+    {
+        byte[] partial =
+        [
+            .. Fim(140, 2, "audio/mp4"), .. Seg(0, 140, 0, 0, "INIT", init: true), .. Seg(1, 140, 1, 0, "aaa"),
+            .. UmpTests.Part((int)UMPPartId.MediaHeader, new MediaHeader { HeaderId = 2, VideoId = VideoId, Itag = 140, Lmt = 1, SegmentNum = 2, StartMs = 5000, DurationMs = 5000, SegmentLengthBytes = 3 }.ToByteArray()),
+            .. UmpTests.Part((int)UMPPartId.Media, [2, (byte)'b', (byte)'b']),
+        ];
+        await using var fake = new FakeSabr(async (n, _, res) =>
+        {
+            if (n == 1)
+            {
+                await res.WriteHeadAsync(200, new Dictionary<string, string> { ["content-type"] = "application/vnd.yt-ump" });
+                await res.WriteAsync(partial);
+                await Task.Delay(100);
+                res.Abort();
+                return;
+            }
+            // Header id 2 is reused for an already-finished segment, so its header is skipped but its bytes still arrive.
+            await WriteUmp(res, [.. Seg(2, 140, 1, 0, "z"), .. Seg(3, 140, 2, 5000, "bbb")]);
+        });
+        Assert.Equal("INITaaabbb", Encoding.ASCII.GetString((await Download(Session(fake.Url))).Audio));
+    }
+
+    [Fact]
     public void FallbackWalksTheMnHostList()
     {
         var next = SabrStream.NextFallback(new Uri("https://rr3---sn-abc.googlevideo.com/videoplayback?fvip=3&mn=sn-abc%2Csn-def&sabr=1"))!;

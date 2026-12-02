@@ -44,6 +44,21 @@ public sealed class SabrEngineTests
     }
 
     [Fact]
+    public async Task UnusableSessionFallsBackToYtDlp()
+    {
+        await using var f = await StartAsync();
+        foreach (var key in new[] { "formats", "videoPlaybackUstreamerConfig" })
+        {
+            var payload = SabrSessionTests.Payload();
+            payload.Remove(key);
+            var id = (await f.Engine.AddAsync(Json(Add(payload))))[0];
+            var d = f.Engine.Downloads.First(x => x.Id == id);
+            Assert.Null(d.Sabr);
+            Assert.Equal("137+140", d.YoutubeFormat);
+        }
+    }
+
+    [Fact]
     public async Task SabrDownloadMuxesNativelyWithoutYtDlp()
     {
         var media = Directory.CreateTempSubdirectory("awesome-sabr-media-").FullName;
