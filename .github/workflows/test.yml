@@ -12,8 +12,7 @@ jobs:
         with:
           node-version: '22'
           cache: npm
-      # ffmpeg-static's install script downloads ffmpeg from a GitHub release, which flakes (status 618).
-      - run: npm ci || npm ci || npm ci
+      - run: npm ci
       - run: npm test
   dotnet:
     runs-on: windows-latest
@@ -23,13 +22,7 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: 10.0.x
-      - run: ./scripts/fetch-node.ps1
-        shell: pwsh
-      # The real-sidecar C# test needs node_modules, installed with the bundled runtime's npm.
-      - run: |
-          $env:PATH = "$PWD\build\runtime;$env:PATH"
-          $npm = "$PWD\build\runtime\npm.cmd"
-          & $npm ci || & $npm ci || & $npm ci
+      - run: ./scripts/fetch-tools.ps1
         shell: pwsh
       - run: dotnet test app/AwesomeDownloader.slnx -c Release
   installer:
@@ -38,15 +31,17 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # package.ps1 installs the app's own node_modules with the bundled runtime; no root npm ci needed.
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: 10.0.x
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22'
       - run: choco install nsis -y
         shell: pwsh
       - run: ./scripts/package.ps1
         shell: pwsh
       # The compiler is now present, so this regression must execute, not skip.
-      - run: build/runtime/node.exe --test tests/installer-arguments.test.mjs
+      - run: node --test tests/installer-arguments.test.mjs
         env:
           AWESOME_REQUIRE_NSIS: '1'

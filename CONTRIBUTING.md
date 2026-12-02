@@ -18,12 +18,15 @@ your fork, and create a branch for one focused change.
 npm ci
 npm test
 dotnet test app/AwesomeDownloader.slnx
-./scripts/fetch-node.ps1
+./scripts/fetch-tools.ps1
+dotnet publish app/AwesomeDownloader.NativeHost -c Release -o integration
 dotnet run --project app/AwesomeDownloader
 ```
 
-The legacy manual YouTube URL resolver needs the optional executable described
-in THIRD-PARTY.md; the browser-capture path does not invoke it.
+`fetch-tools.ps1` downloads the pinned FFmpeg, Deno and yt-dlp builds (yt-dlp handles
+every YouTube download). The `dotnet publish` line builds `integration\native-host.exe`,
+which browser registration needs; it is a NativeAOT build, so it needs the Visual Studio
+C++ build tools.
 
 Run `npm run package` for a local Windows installer. It does not publish a release.
 Review [release requirements](docs/RELEASING.md) before distributing binaries.

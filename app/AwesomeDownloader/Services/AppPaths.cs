@@ -1,5 +1,5 @@
 using System.Runtime.InteropServices;
-using AwesomeDownloader.Core;
+using AwesomeDownloader.Core.Backend;
 
 namespace AwesomeDownloader;
 
@@ -12,24 +12,25 @@ public static class AppPaths
     public static string DataDir { get; } = DataDirOverride ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".awesome-downloader");
     public static string IconPath { get; } = Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.ico");
 
-    public static SidecarLaunch SidecarLaunch()
+    // Packaged layout: {base}/runtime/{ffmpeg,deno}.exe and {base}/app/{extension,integration,vendor}. Development builds use the repo.
+    public static BackendOptions BackendOptions()
     {
         var baseDir = AppContext.BaseDirectory;
-        var bundledNode = Path.Combine(baseDir, "runtime", "node.exe");
-        var packaged = File.Exists(bundledNode);
-        var repo = packaged ? null : RepoRoot(baseDir);
-        var node = packaged ? bundledNode : Path.Combine(repo!, "build", "runtime", "node.exe");
-        var host = packaged ? Path.Combine(baseDir, "app", "sidecar", "host.mjs") : Path.Combine(repo!, "sidecar", "host.mjs");
-        if (!File.Exists(node)) throw new FileNotFoundException($"The Node runtime is missing: {node}");
-        return new SidecarLaunch(node, host, DataDir, SHGetKnownFolderPath(DownloadsFolder, 0, IntPtr.Zero),
-            Environment.ProcessPath!, packaged, Path.Combine(DataDir, "logs", "sidecar.log"), ImportLegacyHistory: DataDirOverride is null);
+        var packaged = File.Exists(Path.Combine(baseDir, "runtime", "ffmpeg.exe"));
+        var resources = packaged ? Path.Combine(baseDir, "app") : RepoRoot(baseDir);
+        var runtime = packaged ? Path.Combine(baseDir, "runtime") : Path.Combine(resources, "build", "runtime");
+        var tools = new ToolPaths(Path.Combine(runtime, "ffmpeg.exe"), Existing(Path.Combine(resources, "vendor", "yt-dlp.exe")), Existing(Path.Combine(runtime, "deno.exe")));
+        return new BackendOptions(DataDir, SHGetKnownFolderPath(DownloadsFolder, 0, IntPtr.Zero), Environment.ProcessPath!, packaged, resources, tools,
+            ImportLegacyHistory: DataDirOverride is null);
     }
+
+    private static string? Existing(string path) => File.Exists(path) ? path : null;
 
     private static string RepoRoot(string start)
     {
         for (var dir = new DirectoryInfo(start); dir is not null; dir = dir.Parent)
             if (File.Exists(Path.Combine(dir.FullName, "package.json"))) return dir.FullName;
-        throw new DirectoryNotFoundException($"No package.json above {start}; cannot locate the sidecar in a development build.");
+        throw new DirectoryNotFoundException($"No package.json above {start}; cannot locate the app resources in a development build.");
     }
 
     [DllImport("shell32.dll", CharSet = CharSet.Unicode, ExactSpelling = true, PreserveSig = false)]

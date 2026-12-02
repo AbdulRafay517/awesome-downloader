@@ -12,8 +12,13 @@
   </ItemGroup>
 
   <ItemGroup>
+    <None Include="Backend\Fixtures\*.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Using Include="Xunit" />
     <ProjectReference Include="..\AwesomeDownloader.Core\AwesomeDownloader.Core.csproj" />
+    <ProjectReference Include="..\AwesomeDownloader.NativeHost\AwesomeDownloader.NativeHost.csproj" />
   </ItemGroup>
 
 </Project>

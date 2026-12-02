@@ -57,7 +57,7 @@ public sealed partial class IntegrationWindow : Window
         _polling = true;
         try
         {
-            var info = await App.Current.Sidecar.CallAsync<Integration?>("integration") ?? App.Current.Snapshot?.Integration;
+            var info = await App.Current.Backend.CallAsync<Integration?>("integration") ?? App.Current.Snapshot?.Integration;
             if (!_closed && info is not null) Render(info);
         }
         catch (Exception e) when (!showErrors) { System.Diagnostics.Trace.TraceWarning("Integration poll failed: " + e.Message); }
@@ -247,7 +247,7 @@ public sealed partial class IntegrationWindow : Window
         catch (Exception e) { Show(e.Message, InfoBarSeverity.Error); }
     }
 
-    private static Task<JsonElement> Setup(string action, string browser) => App.Current.Sidecar.CallAsync("browserSetup", new { action, browser });
+    private static Task<JsonElement> Setup(string action, string browser) => App.Current.Backend.CallAsync("browserSetup", new { action, browser });
 
     private static string? PathOf(JsonElement result)
         => result.ValueKind == JsonValueKind.Object && result.TryGetProperty("extensionPath", out var p) ? p.GetString() : null;

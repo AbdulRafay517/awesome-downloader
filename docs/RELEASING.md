@@ -9,7 +9,7 @@ download asset just because a local package command succeeds.
    material for the actual bundled GPL binaries (including their linked components).
    The FFmpeg commit alone is not a complete source bundle for its external libraries.
    Mirror required source archives alongside binary release assets. Record hashes.
-   Review the yt-dlp executable's bundled components too if it is included.
+   Review the yt-dlp executable's bundled components too.
 4. `npm run package` builds an unsigned per-user NSIS installer, `latest.yml` and
    `SHA256SUMS.txt` in `release/`. Test it on a clean
    Windows machine without Node.js: install, launch, extension setup, native handoff,
@@ -44,11 +44,12 @@ v0.1.2 user through the update path, so all of these must hold before publishing
       strands every v0.1.2 user.
 - [ ] All three files are attached: `Awesome-Downloader-Setup.exe`, `latest.yml`,
       `SHA256SUMS.txt`.
-- [ ] yt-dlp included? `vendor\yt-dlp.exe` was present when `scripts/package.ps1`
-      ran (the script only warns when it is missing; without it the legacy watch-URL
-      resolver is unavailable). Check that `staging\app\vendor\yt-dlp.exe` exists.
-- [ ] `staging\licenses` has the Node.js, .NET runtime, Windows App SDK,
-      H.NotifyIcon, FFmpeg and googlevideo notices (`scripts/package.ps1` fails
+- [ ] `staging\app\vendor` has `yt-dlp.exe` and its two notices. yt-dlp is required:
+      every YouTube pick from the extension downloads through it. `scripts/package.ps1`
+      fetches the pinned, hash-verified build via `scripts/fetch-tools.ps1` and fails
+      without it.
+- [ ] `staging\licenses` has the .NET runtime, Windows App SDK,
+      H.NotifyIcon, FFmpeg and Deno notices (`scripts/package.ps1` fails
       without them).
 - [ ] The legacy-upgrade checklist below passed for **both** a per-user and an
       all-users v0.1.2 install.

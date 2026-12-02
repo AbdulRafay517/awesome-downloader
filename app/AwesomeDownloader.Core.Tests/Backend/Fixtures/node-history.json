@@ -1,0 +1,247 @@
+{
+  "version": 1,
+  "settings": {
+    "defaultDirectory": "/tmp/ad-gen-qC0UsE/dl",
+    "maxConcurrent": 3,
+    "connections": 8,
+    "speedLimitKbps": 0,
+    "categoryDirectories": {},
+    "notifyOnComplete": true,
+    "revealOnComplete": false,
+    "confirmBrowserDownloads": true,
+    "startWithWindows": true
+  },
+  "downloads": [
+    {
+      "id": "93c283cd-cb0e-4ae6-8152-ac69b4342453",
+      "url": "http://127.0.0.1:46645/done.zip",
+      "filename": "done.zip",
+      "explicitFilename": false,
+      "category": "Archives",
+      "explicitCategory": false,
+      "description": "",
+      "status": "complete",
+      "needsReview": false,
+      "scheduledAt": null,
+      "downloaded": 2048,
+      "total": 2048,
+      "speed": 0,
+      "connections": 1,
+      "error": null,
+      "path": "/tmp/ad-gen-qC0UsE/dl/done.zip",
+      "directory": "/tmp/ad-gen-qC0UsE/dl",
+      "createdAt": "2026-12-01T19:32:34.792Z",
+      "segments": [
+        {
+          "start": 0,
+          "end": 2047,
+          "downloaded": 2048
+        }
+      ],
+      "validator": "\"v1\"",
+      "notice": null,
+      "resumable": true,
+      "completedAt": "2026-12-01T19:32:34.820Z"
+    },
+    {
+      "id": "d261228d-3e91-467b-a2ae-3561fc67d918",
+      "url": "http://127.0.0.1:46645/queued.iso",
+      "filename": "queued.iso",
+      "explicitFilename": false,
+      "category": "Archives",
+      "explicitCategory": false,
+      "description": "scheduled far future",
+      "status": "scheduled",
+      "needsReview": false,
+      "scheduledAt": "2026-12-31T19:32:34.849Z",
+      "downloaded": 0,
+      "total": null,
+      "speed": 0,
+      "connections": 0,
+      "error": null,
+      "path": null,
+      "directory": "/tmp/ad-gen-qC0UsE/dl",
+      "createdAt": "2026-12-01T19:32:34.849Z",
+      "segments": [],
+      "validator": null
+    },
+    {
+      "id": "8aa9c4d7-fa57-41ea-8785-5f225219d9a2",
+      "url": "http://127.0.0.1:46645/big.bin",
+      "filename": "big.bin",
+      "explicitFilename": true,
+      "category": "Other",
+      "explicitCategory": false,
+      "description": "",
+      "status": "paused",
+      "needsReview": false,
+      "scheduledAt": null,
+      "downloaded": 2883584,
+      "total": 4194304,
+      "speed": 0,
+      "connections": 8,
+      "error": null,
+      "path": null,
+      "directory": "/tmp/ad-gen-qC0UsE/dl",
+      "createdAt": "2026-12-01T19:32:34.851Z",
+      "segments": [
+        {
+          "start": 0,
+          "end": 524287,
+          "downloaded": 360448
+        },
+        {
+          "start": 524288,
+          "end": 1048575,
+          "downloaded": 360448
+        },
+        {
+          "start": 1048576,
+          "end": 1572863,
+          "downloaded": 360448
+        },
+        {
+          "start": 1572864,
+          "end": 2097151,
+          "downloaded": 360448
+        },
+        {
+          "start": 2097152,
+          "end": 2621439,
+          "downloaded": 360448
+        },
+        {
+          "start": 2621440,
+          "end": 3145727,
+          "downloaded": 360448
+        },
+        {
+          "start": 3145728,
+          "end": 3670015,
+          "downloaded": 360448
+        },
+        {
+          "start": 3670016,
+          "end": 4194303,
+          "downloaded": 360448
+        }
+      ],
+      "validator": "\"v1\"",
+      "notice": null,
+      "resumable": true
+    },
+    {
+      "id": "706de501-cb07-4b27-a99d-3f5733b84eb8",
+      "url": "http://127.0.0.1:46645/live/index.m3u8",
+      "filename": "index.ts",
+      "explicitFilename": false,
+      "category": "Video",
+      "explicitCategory": false,
+      "description": "",
+      "status": "downloading",
+      "needsReview": false,
+      "scheduledAt": null,
+      "downloaded": 2129920,
+      "total": null,
+      "speed": 0,
+      "connections": 8,
+      "error": null,
+      "path": null,
+      "directory": "/tmp/ad-gen-qC0UsE/dl",
+      "createdAt": "2026-12-01T19:32:40.521Z",
+      "segments": [
+        {
+          "url": "http://127.0.0.1:46645/live/s0.ts",
+          "start": 0,
+          "end": null,
+          "downloaded": 262144,
+          "done": true
+        },
+        {
+          "url": "http://127.0.0.1:46645/live/s1.ts",
+          "start": 0,
+          "end": null,
+          "downloaded": 262144,
+          "done": true
+        },
+        {
+          "url": "http://127.0.0.1:46645/live/s2.ts",
+          "start": 0,
+          "end": null,
+          "downloaded": 262144,
+          "done": true
+        },
+        {
+          "url": "http://127.0.0.1:46645/live/s3.ts",
+          "start": 0,
+          "end": null,
+          "downloaded": 262144,
+          "done": true
+        },
+        {
+          "url": "http://127.0.0.1:46645/live/s4.ts",
+          "start": 0,
+          "end": null,
+          "downloaded": 262144,
+          "done": true
+        },
+        {
+          "url": "http://127.0.0.1:46645/live/s5.ts",
+          "start": 0,
+          "end": null,
+          "downloaded": 262144,
+          "done": true
+        },
+        {
+          "url": "http://127.0.0.1:46645/live/s6.ts",
+          "start": 0,
+          "end": null,
+          "downloaded": 262144,
+          "done": true
+        },
+        {
+          "url": "http://127.0.0.1:46645/live/s7.ts",
+          "start": 0,
+          "end": null,
+          "downloaded": 262144,
+          "done": true
+        },
+        {
+          "url": "http://127.0.0.1:46645/live/s8.ts",
+          "start": 0,
+          "end": null,
+          "downloaded": 0,
+          "done": false
+        },
+        {
+          "url": "http://127.0.0.1:46645/live/s9.ts",
+          "start": 0,
+          "end": null,
+          "downloaded": 0,
+          "done": false
+        },
+        {
+          "url": "http://127.0.0.1:46645/live/s10.ts",
+          "start": 0,
+          "end": null,
+          "downloaded": 32768,
+          "done": false
+        },
+        {
+          "url": "http://127.0.0.1:46645/live/s11.ts",
+          "start": 0,
+          "end": null,
+          "downloaded": 0,
+          "done": false
+        }
+      ],
+      "validator": null,
+      "notice": null,
+      "playlistIdentity": "d2331a7d5f0e1429a84ff39359ad244d84ec3a6c2f088ca30c161238511c3da9",
+      "duration": 48,
+      "resumable": true,
+      "kind": "hls",
+      "hlsFilenameResolved": true
+    }
+  ]
+}

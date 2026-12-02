@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using AwesomeDownloader.Core;
+using AwesomeDownloader.Core.Backend;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
@@ -12,14 +13,14 @@ namespace AwesomeDownloader;
 
 public partial class App : Application
 {
-    private static readonly TimeSpan ReadyTimeout = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan ShutdownTimeout = TimeSpan.FromSeconds(5);
     private const long MaxLogBytes = 1024 * 1024;
     private static readonly string LogPath = Path.Combine(AppPaths.DataDir, "logs", "app.log");
+    private static readonly object LogGate = new();
 
     private readonly DispatcherQueue _ui = DispatcherQueue.GetForCurrentThread();
     private readonly SemaphoreSlim _dialogGate = new(1, 1);
-    // Sidecar errors can arrive before the main window exists (e.g. the bridge port is taken).
+    // Backend errors can arrive before the main window exists (e.g. the bridge port is taken).
     private readonly TaskCompletionSource _mainCreated = new();
     private readonly Dictionary<string, ProgressWindow> _progress = [];
     private AddWindow? _add;
@@ -27,24 +28,25 @@ public partial class App : Application
     private SchedulerWindow? _scheduler;
     private IntegrationWindow? _integration;
     private UpdateService? _updates;
-    private SidecarLaunch? _launch;
+    private BackendOptions? _backendOptions;
     private MainWindow? _main;
     private TrayService? _tray;
-    private bool _started, _quitting, _showWhenCreated;
+    private bool _quitting, _showWhenCreated;
 
     public static new App Current => (App)Application.Current;
     public static string Version { get; } =
         Assembly.GetEntryAssembly()?.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0] ?? "0.0.0";
-    public SidecarClient Sidecar { get; private set; } = null!;
+    public BackendHost Backend { get; private set; } = null!;
     public Snapshot? Snapshot { get; private set; }
     public event EventHandler<Snapshot>? SnapshotChanged;
 
     public App()
     {
         InitializeComponent();
-        // Same rule as sidecar.log: start over once the log passes 1 MiB.
+        // Start over once the log passes 1 MiB.
         try { if (File.Exists(LogPath) && new FileInfo(LogPath).Length > MaxLogBytes) File.Delete(LogPath); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        Trace.Listeners.Add(new AppLogListener());
         // A UI-thread exception would otherwise end the process with nothing in logs\.
         UnhandledException += (_, e) =>
         {
@@ -64,8 +66,8 @@ public partial class App : Application
         var argv = Environment.GetCommandLineArgs();
         try
         {
-            await StartSidecarAsync();
-            _updates = new UpdateService(_launch!.Packaged, Version);
+            await StartBackendAsync();
+            _updates = new UpdateService(_backendOptions!.Packaged, Version);
             _tray = new TrayService(AppPaths.IconPath, ShowMain, () => _ = QuitAsync());
             try { Notifications.Register(_ui, AppPaths.IconPath); }
             catch (Exception e) { Trace.TraceError("Notifications unavailable: " + e); }
@@ -74,13 +76,12 @@ public partial class App : Application
             if (_showWhenCreated) ShowMain();
             HandleActivation(argv);
             SyncStartup(Snapshot!.Settings.StartWithWindows);
-            await Sidecar.CallAsync("uiReady");
-            _started = true;
+            await Backend.CallAsync("uiReady");
             _ = RunUpdateTimerAsync();
         }
         catch (Exception e)
         {
-            // Set first: the message box pumps messages, and a queued Exited must not open a second dialog.
+            // Set first: the message box pumps messages, and a window closed meanwhile must quit rather than hide.
             _quitting = true;
             MessageBox(IntPtr.Zero, e.Message, "Awesome Downloader could not start", MbIconError);
             await QuitAsync();
@@ -154,7 +155,7 @@ public partial class App : Application
     // Development builds never write the Run key; only the installed app registers itself.
     internal void SyncStartup(bool enabled)
     {
-        if (_launch?.Packaged == true) StartupRegistration.Sync(enabled, _launch.AppExe);
+        if (_backendOptions?.Packaged == true) StartupRegistration.Sync(enabled, _backendOptions.AppExe);
     }
 
     // main.cjs openIntegrationWindow.
@@ -167,13 +168,13 @@ public partial class App : Application
     // Help → Check for updates… (updateController.check({ manual: true })).
     public Task CheckForUpdatesAsync() => _updates?.CheckAsync(manual: true) ?? Task.CompletedTask;
 
-    // With an installer path this is updater installUpdate: stop the sidecar, start the installer, exit.
+    // With an installer path this is updater installUpdate: stop the backend, start the installer, exit.
     public async Task QuitAsync(string? installer = null)
     {
         _quitting = true;
         try
         {
-            if (Sidecar is not null) await Sidecar.ShutdownAsync(ShutdownTimeout);
+            if (Backend is not null) await Backend.ShutdownAsync(ShutdownTimeout);
             if (installer is not null)
             {
                 // e.g. antivirus quarantined the unsigned installer: say so instead of exiting silently.
@@ -222,18 +223,16 @@ public partial class App : Application
         return window;
     }
 
-    private async Task StartSidecarAsync()
+    private async Task StartBackendAsync()
     {
-        _launch ??= AppPaths.SidecarLaunch();
-        var client = SidecarClient.Start(_launch);
-        Sidecar = client;
-        client.Changed += snapshot => Post(() => SetSnapshot(snapshot));
-        client.Completed += done => Post(() => OnCompleted(done));
-        client.OpenProgressRequested += id => Post(() => _ = OpenProgressAsync(id));
-        client.ErrorReported += error => Post(() => _ = ShowDialogAsync(error.Title, error.Message, "OK"));
-        client.Exited += _ => Post(() => OnSidecarExited(client));
-        await client.Ready.WaitAsync(ReadyTimeout);
-        SetSnapshot(await client.CallAsync<Snapshot>("snapshot"));
+        _backendOptions ??= AppPaths.BackendOptions();
+        var backend = await BackendHost.StartAsync(_backendOptions);
+        Backend = backend;
+        backend.Changed += snapshot => Post(() => SetSnapshot(snapshot));
+        backend.Completed += done => Post(() => OnCompleted(done));
+        backend.OpenProgressRequested += id => Post(() => _ = OpenProgressAsync(id));
+        backend.ErrorReported += error => Post(() => _ = ShowDialogAsync(error.Title, error.Message, "OK"));
+        SetSnapshot(await backend.CallAsync<Snapshot>("snapshot"));
     }
 
     private void SetSnapshot(Snapshot snapshot)
@@ -263,48 +262,40 @@ public partial class App : Application
         }
     }
 
-    // async void: anything escaping here would end the process, so the whole body is contained.
-    private async void OnSidecarExited(SidecarClient client)
-    {
-        try
-        {
-            if (_quitting || !_started || client != Sidecar) return;
-            var choice = await ShowDialogAsync("Awesome Downloader could not continue",
-                @"The download service stopped unexpectedly. Details are in logs\sidecar.log.", "Quit", "Restart service");
-            if (choice != ContentDialogResult.Primary) { await QuitAsync(); return; }
-            try
-            {
-                await client.DisposeAsync();
-                await StartSidecarAsync();
-                await Sidecar.CallAsync("uiReady");
-            }
-            catch (Exception e)
-            {
-                _quitting = true;
-                MessageBox(IntPtr.Zero, e.Message, "Awesome Downloader could not start", MbIconError);
-                await QuitAsync();
-            }
-        }
-        catch (Exception e) { Log("Sidecar exit handling failed", e); }
-    }
-
     // An exception thrown inside a DispatcherQueue callback fails fast in CoreMessagingXP without raising
-    // Application.UnhandledException, so every callback queued from a sidecar thread is contained here.
+    // Application.UnhandledException, so every callback queued from a backend thread is contained here.
     private void Post(Action work) => _ui.TryEnqueue(() =>
     {
         try { work(); }
         catch (Exception e) { Log("UI callback failed", e); }
     });
 
-    // logs\app.log, beside sidecar.log. Logging must never throw.
+    // logs\app.log, the one writer for UI errors and backend Trace output. Logging must never throw; the lock keeps
+    // concurrent writers (UI thread, backend threads) from losing lines to a sharing violation.
     internal static void Log(string context, Exception? e)
     {
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(LogPath)!);
-            File.AppendAllText(LogPath, $"{DateTimeOffset.Now:O} {context}{Environment.NewLine}{e}{Environment.NewLine}");
+            lock (LogGate)
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(LogPath)!);
+                File.AppendAllText(LogPath, $"{DateTimeOffset.Now:O} {context}{Environment.NewLine}{(e is null ? "" : e + Environment.NewLine)}");
+            }
         }
         catch (Exception logError) when (logError is IOException or UnauthorizedAccessException) { }
+    }
+
+    // Routes Trace.TraceError/TraceWarning from Core (BackendHost, DownloadEngine) into app.log; that used to be sidecar.log.
+    private sealed class AppLogListener : TraceListener
+    {
+        public override void TraceEvent(TraceEventCache? cache, string source, TraceEventType type, int id, string? message) =>
+            Log($"{type}: {message}", null);
+
+        public override void TraceEvent(TraceEventCache? cache, string source, TraceEventType type, int id, string? format, params object?[]? args) =>
+            Log($"{type}: {(args is null ? format : string.Format(System.Globalization.CultureInfo.InvariantCulture, format ?? "", args))}", null);
+
+        public override void Write(string? message) => Log(message ?? "", null);
+        public override void WriteLine(string? message) => Log(message ?? "", null);
     }
 
     // Every dialog in the app goes through this gate: WinUI allows only one open ContentDialog per XamlRoot.

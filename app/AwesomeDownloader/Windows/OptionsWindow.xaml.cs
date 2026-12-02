@@ -38,7 +38,7 @@ public sealed partial class OptionsWindow : Window
         {
             // An empty field is Number('') = 0 in the renderer; the engine's range check reports it.
             static double Number(double value) => double.IsNaN(value) ? 0 : value;
-            var settings = await App.Current.Sidecar.UpdateSettingsAsync(new
+            var settings = await App.Current.Backend.UpdateSettingsAsync(new
             {
                 startWithWindows = StartWithWindows.IsChecked == true, defaultDirectory = DefaultDirectory.Text.Trim(),
                 maxConcurrent = Number(MaxConcurrent.Value), connections = Number(Connections.Value), speedLimitKbps = Number(SpeedLimit.Value),
