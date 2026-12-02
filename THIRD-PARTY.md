@@ -51,6 +51,19 @@ https://github.com/HavenDV/H.NotifyIcon . Its NuGet package carries no license f
 the upstream `LICENSE.md` is kept in `build\licenses` and ships as
 `licenses\H.NotifyIcon-LICENSE.txt`.
 
+# YouTube SABR transport
+
+Browser YouTube picks download natively over SABR. The protocol definitions in
+`app/AwesomeDownloader.Core/Protos` are vendored unmodified from googlevideo v5.0.1
+(https://github.com/LuanRT/googlevideo/tree/googlevideo-v5.0.1/protos, MIT, LuanRT) and
+compiled into the app; the transport itself is a C# port of the same library's logic. Its
+license ships as `licenses\googlevideo-protos-LICENSE.txt`.
+
+The generated code runs on Google.Protobuf 3.36.2 (BSD-3-Clause):
+https://github.com/protocolbuffers/protobuf . Its NuGet package carries no license file, so
+the upstream `LICENSE` (tag v36.2) is kept in `build\licenses` and ships as
+`licenses\Google.Protobuf-LICENSE.txt`.
+
 # Where the notices ship
 
 Every license file named above is installed in the `licenses` folder next to

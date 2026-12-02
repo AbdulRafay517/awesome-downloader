@@ -9,7 +9,7 @@ namespace AwesomeDownloader.Core.Tests.Backend;
 
 public sealed class MediaTests
 {
-    private static string Ffmpeg
+    internal static string Ffmpeg
     {
         get
         {
@@ -22,7 +22,7 @@ public sealed class MediaTests
 
     private static ToolPaths Tools => new(Ffmpeg, null, null);
 
-    private static async Task<string> Run(params string[] args)
+    internal static async Task<string> Run(params string[] args)
     {
         var info = new ProcessStartInfo(Ffmpeg) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true };
         foreach (var a in args) info.ArgumentList.Add(a);

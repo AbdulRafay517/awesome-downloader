@@ -8,7 +8,7 @@ public sealed class YouTubeTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
     private const string Watch = "https://www.youtube.com/watch?v=wLdZWyLOJCI";
-    private const string Deno = @"C:\tools\deno.exe";
+    internal const string Deno = @"C:\tools\deno.exe";
 
     private static readonly object[] Formats =
     [
@@ -83,10 +83,12 @@ public sealed class YouTubeTests
     {
         await using var f = await StartAsync();
         const string stream = "https://r1.googlevideo.com/videoplayback?sabr=1";
+        // A full browser session (stream URL + config + formats) now downloads natively; reuse still keys on video and itags.
+        var formats = new object[] { new { itag = 137, mimeType = "video/mp4" }, new { itag = 136, mimeType = "video/mp4" }, new { itag = 140, mimeType = "audio/mp4" } };
         object Request(string url, int videoItag) => new
         {
             url, outputFormat = "mp4", queueOnly = true, reuseActive = true,
-            sabr = new { videoId = "wLdZWyLOJCI", serverAbrStreamingUrl = url, videoPlaybackUstreamerConfig = "AQID", audioItag = 140, videoItag },
+            sabr = new { videoId = "wLdZWyLOJCI", serverAbrStreamingUrl = url, videoPlaybackUstreamerConfig = "AQID", audioItag = 140, videoItag, formats },
         };
         var first = await f.Engine.AddAsync(Json(Request(stream, 137)));
         Assert.Equal(first, await f.Engine.AddAsync(Json(Request(stream + "&new=1", 137))));
@@ -212,7 +214,7 @@ public sealed class YouTubeTests
     }
 
     // A stand-in yt-dlp: logs each run's arguments, prints canned JSON, and writes media.mp4 next to `-o`.
-    private sealed class FakeYtDlp : IDisposable
+    internal sealed class FakeYtDlp : IDisposable
     {
         private readonly string _dir = Directory.CreateTempSubdirectory("awesome-ytdlp-").FullName;
         public string Path => System.IO.Path.Combine(_dir, "yt-dlp.cmd");
