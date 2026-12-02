@@ -4,7 +4,7 @@ using System.Text;
 
 namespace AwesomeDownloader.Core.Tests.Backend;
 
-public sealed record TestRequest(string Method, string Path, IReadOnlyDictionary<string, string> Headers);
+public sealed record TestRequest(string Method, string Path, IReadOnlyDictionary<string, string> Headers, byte[] Body);
 
 public sealed class TestResponse(Socket socket)
 {
@@ -82,8 +82,18 @@ public sealed class TestServer : IAsyncDisposable
                 var i = line.IndexOf(':');
                 headers[line[..i].ToLowerInvariant()] = line[(i + 1)..].Trim();
             }
+            var headerEnd = buf.AsSpan(0, len).IndexOf("\r\n\r\n"u8) + 4;
+            var body = new byte[headers.TryGetValue("content-length", out var cl) ? int.Parse(cl) : 0];
+            var have = Math.Min(len - headerEnd, body.Length);
+            buf.AsSpan(headerEnd, have).CopyTo(body);
+            while (have < body.Length)
+            {
+                var n = await socket.ReceiveAsync(body.AsMemory(have), _cts.Token);
+                if (n == 0) return;
+                have += n;
+            }
             var res = new TestResponse(socket);
-            try { await _handler(new TestRequest(first[0], first[1], headers), res); }
+            try { await _handler(new TestRequest(first[0], first[1], headers, body), res); }
             catch (Exception e)
             {
                 Interlocked.CompareExchange(ref _handlerError, e, null);
