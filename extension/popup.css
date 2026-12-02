@@ -1,10 +1,36 @@
+:root{
+  --fg:rgba(0,0,0,.896);--fg2:rgba(0,0,0,.606);
+  --base:#f3f3f3;--card:rgba(255,255,255,.7);--stroke:rgba(0,0,0,.0578);
+  --accent:#005fb8;--success:#0f7b0f;
+}
+@media (prefers-color-scheme:dark){
+  :root{
+    --fg:#fff;--fg2:rgba(255,255,255,.786);
+    --base:#202020;--card:rgba(255,255,255,.0512);--stroke:rgba(0,0,0,.1);
+    --accent:#60cdff;--success:#6ccb5f;
+  }
+}
 *{box-sizing:border-box}
-body{width:330px;margin:0;padding:18px;background:#f6f8f7;color:#17221d;font:13px/1.5 "Segoe UI",system-ui,sans-serif}
-header{display:flex;align-items:center;gap:12px;padding-bottom:14px;border-bottom:1px solid #d9dfdc}
-header img{width:42px;height:42px}
-h1{font-size:18px;line-height:1.2;margin:0}
-header p{margin:3px 0 0;color:#367453;font-size:12px;font-weight:600}
-main{padding:5px 0}
-main p{margin:12px 0}
-strong{font-weight:650}
-footer{border-top:1px solid #d9dfdc;padding-top:12px;color:#5a6861;font-size:11px}
+body{width:340px;margin:0;padding:16px;background:var(--base);color:var(--fg);font:14px/20px "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif}
+svg{flex:none;fill:none;stroke:currentColor;stroke-width:1.25;stroke-linecap:round;stroke-linejoin:round}
+p,h1,h2{margin:0}
+strong{font-weight:600}
+
+header{display:flex;align-items:center;gap:12px;margin:0 4px 16px}
+header img{width:40px;height:40px}
+h1{font:600 20px/28px "Segoe UI Variable Display","Segoe UI",system-ui,sans-serif}
+.status{display:flex;align-items:center;gap:6px;font-size:12px;line-height:16px;color:var(--fg2)}
+.status svg{width:14px;height:14px;stroke-width:1.5}
+.status circle{fill:var(--success);stroke:none}
+.status path{stroke:var(--base)}
+
+main{display:grid;gap:4px}
+.card{display:flex;gap:14px;padding:14px 16px;background:var(--card);border:1px solid var(--stroke);border-radius:4px}
+.card svg{width:20px;height:20px;margin-top:2px;color:var(--accent)}
+h2{font-size:14px;font-weight:600}
+.card p{margin-top:2px;font-size:12px;line-height:16px;color:var(--fg2)}
+
+footer{display:flex;gap:10px;margin:14px 4px 0;font-size:12px;line-height:16px;color:var(--fg2)}
+footer svg{width:16px;height:16px}
+
+@media (forced-colors:active){.card{border-color:CanvasText}}
