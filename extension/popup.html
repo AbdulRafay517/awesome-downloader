@@ -2,18 +2,31 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <meta name="color-scheme" content="light dark">
   <title>Awesome Downloader</title>
   <link rel="stylesheet" href="popup.css">
 </head>
 <body>
   <header>
     <img src="icons/icon48.png" alt="">
-    <div><h1>Awesome Downloader</h1><p>Browser integration installed</p></div>
+    <div>
+      <h1>Awesome Downloader</h1>
+      <p class="status"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7"/><path d="M5 8.2 7 10l4-4.2"/></svg>Browser integration installed</p>
+    </div>
   </header>
   <main>
-    <p>Play a supported video, then use <strong>Download this video</strong> above the player to choose a quality and send it to the desktop app.</p>
-    <p>You can also right-click a file, video, audio, or link and choose <strong>Download with Awesome Downloader</strong>.</p>
+    <section class="card">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="4" width="15" height="12" rx="2"/><path d="m8.5 7.5 4 2.5-4 2.5z"/></svg>
+      <div><h2>Download a video</h2><p>Play a supported video, then use <strong>Download this video</strong> above the player to choose a quality and send it to the desktop app.</p></div>
+    </section>
+    <section class="card">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8.5 10.5a3 3 0 0 0 4.2 0l2.6-2.6a3 3 0 0 0-4.2-4.2l-1 1M11.5 9.5a3 3 0 0 0-4.2 0l-2.6 2.6a3 3 0 0 0 4.2 4.2l1-1"/></svg>
+      <div><h2>Download a link</h2><p>Right-click a file, video, audio, or link and choose <strong>Download with Awesome Downloader</strong>.</p></div>
+    </section>
   </main>
-  <footer>Keep Awesome Downloader running. If the video button is missing, open <strong>Browser Integration</strong> in the desktop app, refresh the browser status, and reload the page.</footer>
+  <footer>
+    <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5"/><path d="M8 7.2v4M8 4.9v.1"/></svg>
+    <p>Keep Awesome Downloader running. If the video button is missing, open <strong>Browser Integration</strong> in the desktop app, refresh the browser status, and reload the page.</p>
+  </footer>
 </body>
 </html>
