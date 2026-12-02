@@ -1,6 +1,5 @@
 param([string]$Version)
 $ErrorActionPreference = 'Stop'
-if (-not (Get-Command node -ErrorAction SilentlyContinue)) { throw 'node not found on PATH (needed for release metadata)' }
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
 if (-not $Version) { $Version = (Get-Content package.json -Raw | ConvertFrom-Json).version }
@@ -62,5 +61,5 @@ $makensis = @(
 if (-not $makensis) { throw 'makensis.exe not found; run scripts/setup-windows.ps1' }
 $setup = Join-Path $release 'Awesome-Downloader-Setup.exe'
 Invoke-Checked $makensis /V2 /WX "/DVERSION=$Version" "/DSTAGING_DIR=$staging" "/DOUTPUT_FILE=$setup" build\installer.nsi
-Invoke-Checked node scripts/release-metadata.mjs $setup $Version
+& (Join-Path $PSScriptRoot 'release-metadata.ps1') -Setup $setup -Version $Version
 Get-ChildItem $release | Format-Table Name, Length

@@ -36,8 +36,8 @@ DRM circumvention. The legacy manual watch-URL resolver also uses yt-dlp. Firefo
 ## Develop
 
 On Windows x64 with the .NET 10 SDK, NSIS and Node.js 22+ (`scripts/setup-windows.ps1`
-installs the SDK and NSIS). Node.js is only needed for the extension tests and release
-metadata, not by the app:
+installs the SDK and NSIS). Node.js is only needed for `npm test` (the extension and
+repository tests); the app and `scripts/package.ps1` do not use it:
 
 ```powershell
 ./scripts/fetch-tools.ps1
