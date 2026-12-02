@@ -334,3 +334,71 @@ internal static class SabrStream
         }
     }
 }
+
+public sealed partial class DownloadEngine
+{
+    // Port of runSabr (engine.mjs:538-561). Not resumable: every run starts clean.
+    private async Task RunSabrAsync(DownloadState d, SabrSession session, CancellationToken ct)
+    {
+        var dir = Path.Combine(_partsDirectory, d.Id);
+        DeleteDirectory(dir);
+        Directory.CreateDirectory(dir);
+        SabrFormat[] picked = session.Video is { } video ? [video, session.Audio] : [session.Audio];
+        List<SegmentState> segments = [.. picked.Select(f => new SegmentState { Start = 0, End = f.ContentLength > 0 ? f.ContentLength - 1 : null })];
+        lock (_gate)
+        {
+            d.Kind = "sabr";
+            d.Resumable = false;
+            d.Downloaded = 0;
+            d.Total = picked.All(f => f.ContentLength > 0) ? picked.Sum(f => f.ContentLength) : null;
+            d.Segments = segments;
+            d.Connections = picked.Length;
+            d.Status = "downloading";
+        }
+        RaiseChanged();
+        double duration;
+        try
+        {
+            duration = await SabrStream.DownloadAsync(session, Http.CleanHeaders(d.Headers),
+                session.Video is null ? null : Path.Combine(dir, "0.part"), Path.Combine(dir, session.Video is null ? "0.part" : "1.part"),
+                async (itag, bytes, token) =>
+                {
+                    await ThrottleAsync(bytes, token);
+                    lock (_gate)
+                    {
+                        d.Downloaded += bytes;
+                        segments[Array.FindIndex(picked, f => f.Itag == itag)].Downloaded += bytes;
+                    }
+                }, ct);
+        }
+        catch (Exception) when (!ct.IsCancellationRequested)
+        {
+            // An expired or rejected session will not recover; Retry goes through yt-dlp at the same itags.
+            lock (_gate)
+            {
+                d.Sabr = null;
+                d.Notice = "The browser's YouTube session stopped working; Retry downloads this video with yt-dlp instead.";
+            }
+            throw;
+        }
+        ct.ThrowIfCancellationRequested();
+        lock (_gate)
+        {
+            d.Status = "assembling";
+            d.Speed = 0;
+            d.Duration = duration > 0 ? duration : null;
+            if (!d.ExplicitFilename) d.Filename = Names.SafeFilename($"{session.VideoId}.{d.OutputFormat}");
+            if (!d.ExplicitCategory) d.Category = session.Video is null ? "Audio" : "Video";
+        }
+        RaiseChanged();
+        var output = session.Video is null
+            ? await Media.ConvertMediaAsync(Tools.Ffmpeg, dir, [Path.Combine(dir, "0.part")], "mp3", ct)
+            : await Media.MuxTracksAsync(Tools.Ffmpeg, dir, 1, 2, ct);
+        lock (_gate)
+        {
+            d.Total = d.Downloaded = new FileInfo(output).Length;
+            d.Segments = [new SegmentState { Start = 0, End = d.Total - 1, Downloaded = d.Downloaded, Done = true }];
+        }
+        await AssembleAsync(d, dir, ct, [output], true);
+    }
+}

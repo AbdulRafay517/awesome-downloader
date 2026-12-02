@@ -36,6 +36,7 @@ Copy-Item (Join-Path $runtime 'ffmpeg.README.txt') (Join-Path $licenses 'FFmpeg-
 Copy-Item (Join-Path $runtime 'deno.LICENSE.txt') (Join-Path $licenses 'Deno-LICENSE.txt')
 # Notices for the bundled runtimes and libraries; Copy-Item throws if one is missing.
 # H.NotifyIcon's NuGet package carries only an MIT expression, so its LICENSE.md (v2.4.1) is kept in build\licenses.
+# Google.Protobuf's package carries only a BSD-3-Clause expression; its LICENSE (protobuf v36.2 = C# 3.36.2) is kept there too.
 $nuget = if ($env:NUGET_PACKAGES) { $env:NUGET_PACKAGES } else { Join-Path $env:USERPROFILE '.nuget\packages' }
 $deps = Get-Content (Join-Path $staging 'AwesomeDownloader.deps.json') -Raw | ConvertFrom-Json
 $dotnetPack = $deps.libraries.PSObject.Properties.Name | Where-Object { $_ -like 'runtimepack.Microsoft.NETCore.App.Runtime.win-x64/*' }
@@ -48,7 +49,8 @@ Copy-Item (Join-Path $dotnet 'LICENSE.TXT') (Join-Path $licenses 'dotnet-runtime
 Copy-Item (Join-Path $dotnet 'THIRD-PARTY-NOTICES.TXT') (Join-Path $licenses 'dotnet-runtime-THIRD-PARTY-NOTICES.txt')
 Copy-Item (Join-Path $appSdk 'license.txt') (Join-Path $licenses 'WindowsAppSDK-LICENSE.txt')
 Copy-Item (Join-Path $appSdk 'NOTICE.txt') (Join-Path $licenses 'WindowsAppSDK-NOTICE.txt')
-Copy-Item build\licenses\H.NotifyIcon-LICENSE.txt $licenses
+Copy-Item build\licenses\H.NotifyIcon-LICENSE.txt, build\licenses\Google.Protobuf-LICENSE.txt $licenses
+Copy-Item app\AwesomeDownloader.Core\Protos\LICENSE (Join-Path $licenses 'googlevideo-protos-LICENSE.txt')
 Copy-Item THIRD-PARTY.md, LICENSE $staging
 
 $makensis = @(

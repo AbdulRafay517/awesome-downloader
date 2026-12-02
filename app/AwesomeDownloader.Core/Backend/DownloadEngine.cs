@@ -149,8 +149,9 @@ public sealed partial class DownloadEngine : IAsyncDisposable
 
     public async Task<string[]> AddAsync(JsonElement p)
     {
-        // A browser SABR session becomes the equivalent yt-dlp download; MapSabr validates and overrides url and formats.
+        // SABR sessions download natively (Sabr.cs); this mapping is the yt-dlp fallback when no session is usable.
         var sabr = Prop(p, "sabr") is { } session ? Backend.YouTube.MapSabr(session) : default((string Url, string YoutubeFormat, string OutputFormat)?);
+        var sabrSession = Prop(p, "sabr") is { } rawSession ? SabrSession.Parse(rawSession) : null;
         if (sabr is not null && Prop(p, "urls") is { } sabrUrls && (sabrUrls.ValueKind != JsonValueKind.Array || sabrUrls.GetArrayLength() != 1))
             throw new InvalidOperationException("A SABR session requires exactly one YouTube stream.");
         List<string?>? source = sabr is { } mapped ? [mapped.Url]
@@ -203,7 +204,7 @@ public sealed partial class DownloadEngine : IAsyncDisposable
                     Status = queueOnly || reviewOnly ? "paused" : when > now.ToUnixTimeMilliseconds() ? "scheduled" : "queued",
                     NeedsReview = reviewOnly, ScheduledAt = when is { } w ? Iso(DateTimeOffset.FromUnixTimeMilliseconds(w)) : null,
                     Directory = directory ?? _settings.CategoryDirectories.GetValueOrDefault(selected) ?? _settings.DefaultDirectory,
-                    CreatedAt = Iso(now), Headers = Http.CleanHeaders(headers),
+                    CreatedAt = Iso(now), Headers = Http.CleanHeaders(headers), Sabr = sabrSession,
                 };
             })];
             _downloads.AddRange(added);
@@ -387,6 +388,7 @@ public sealed partial class DownloadEngine : IAsyncDisposable
     {
         lock (_gate) { d.Status = "probing"; d.Error = null; d.Notice = null; }
         RaiseChanged();
+        if (d.Sabr is { } session) { await RunSabrAsync(d, session, ct); return; }
         if (Backend.YouTube.YoutubeUrl(d.Url) is not null) { await RunYoutubeAsync(d, ct); return; }
         var headers = Http.CleanHeaders(d.Headers);
         if (HlsRe().IsMatch(d.Url)) { await RunHlsAsync(d, headers, ct); return; }

@@ -28,8 +28,9 @@ one manual "Load unpacked" setup; browser-store listings are not available.
 - Download File Info with save location, category, Download Later, Start and Cancel.
 - Separate progress and completion windows, duplicate-active-download prevention.
 
-YouTube picks from the browser extension are downloaded with yt-dlp (by itag) for now;
-a native SABR transport is planned. This is not a promise of universal site support or
+YouTube picks from the browser extension download natively over SABR, reusing the browser's
+session; when that session is missing or stops working, the same quality is downloaded with
+yt-dlp instead. This is not a promise of universal site support or
 DRM circumvention. The legacy manual watch-URL resolver also uses yt-dlp. Firefox YouTube capture has not reached parity.
 
 ## Develop

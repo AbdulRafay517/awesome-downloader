@@ -12,7 +12,7 @@ Last updated: 2026-12-01. Plan: `docs/superpowers/plans/2026-12-01-winui3-shell.
 ## Update 2026-12-02: backend is now C#
 
 - The Node sidecar is gone. The download backend runs in-process in C# (`app/AwesomeDownloader.Core/Backend/`) and the native host is a NativeAOT exe (`app/AwesomeDownloader.NativeHost`). Node is dev/CI-only (extension tests, `scripts/release-metadata.mjs`).
-- **SABR port deferred (next plan):** until it lands, SABR picks from the extension go through yt-dlp by itag.
+- **SABR is native as of 2026-12-03** (`docs/superpowers/plans/2026-12-03-sabr-native-csharp.md`): browser sessions download in C#, with yt-dlp by itag as the fallback after a restart or a failed session. Still out of scope: live/premiere broadcasts, SSAP ad cuepoints (add if ad-stitched videos stall), PO-token minting and player-response reload (need a JS runtime), and resumable SABR (pause restarts it).
 - The release VM upgrade test (below) must also cover upgrading **from the Node-sidecar build**, not only from the Electron v0.1.2 install.
 - The "Node sidecar (`sidecar/`)" findings in section 4 are obsolete: that code was replaced by the C# port.
 

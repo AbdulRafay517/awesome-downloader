@@ -83,7 +83,7 @@ public static partial class YouTube
         return new InvalidOperationException(message.Length > 0 ? message[..Math.Min(message.Length, 700)] : "YouTube download failed.");
     }
 
-    // ponytail: the browser's SABR session becomes a yt-dlp download by itags; the SABR protocol itself is not ported.
+    // SABR sessions download natively (Sabr.cs); this mapping is the yt-dlp fallback when no session is usable.
     public static (string Url, string YoutubeFormat, string OutputFormat) MapSabr(JsonElement sabr)
     {
         var videoId = Get(sabr, "videoId") is { ValueKind: JsonValueKind.String } v ? v.GetString()! : "";

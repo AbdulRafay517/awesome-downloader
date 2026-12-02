@@ -49,6 +49,8 @@ public sealed class DownloadState
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? CleanupError { get; set; }
 
     [JsonIgnore] public Dictionary<string, string>? Headers { get; set; }
+    // In memory only: the browser session carries tokens and expires within hours.
+    [JsonIgnore] internal SabrSession? Sabr { get; set; }
     [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
 }
 
