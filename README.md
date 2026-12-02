@@ -61,8 +61,8 @@ and runs a PowerShell command there.
 unsigned. Version 0.1.1 and later can check GitHub Releases for updates and always
 ask before downloading or restarting.
 
-The optional legacy extractor is described in [THIRD-PARTY.md](THIRD-PARTY.md).
-Do not commit its executable.
+yt-dlp is a required, hash-pinned tool fetched by `scripts/fetch-tools.ps1`; see
+[THIRD-PARTY.md](THIRD-PARTY.md). Do not commit its executable.
 
 ## Contribute
 

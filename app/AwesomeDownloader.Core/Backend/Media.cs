@@ -51,6 +51,7 @@ public static class Media
         catch (Win32Exception e) { throw new InvalidOperationException($"{failure}: {e.Message}", e); }
         using (process)
         {
+            ChildJob.Shared.Assign(process);
             onStarted?.Invoke(process.Id);
             var stderr = TailAsync(process.StandardError, 4096);
             try { await process.WaitForExitAsync(ct); }

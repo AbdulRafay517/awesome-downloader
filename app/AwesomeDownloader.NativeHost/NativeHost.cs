@@ -27,8 +27,12 @@ public static partial class NativeHost
     private static readonly HttpClient Http = new(new SocketsHttpHandler { UseProxy = false }) { Timeout = Timeout.InfiniteTimeSpan };
     private static readonly JsonDocumentOptions Strict = new() { AllowDuplicateProperties = false };
 
-    public static string DefaultBridgePath =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".awesome-downloader", "bridge.json");
+    // Same data-dir override as the app (AppPaths.DataDir), so a dev/smoke instance and its connector agree.
+    public static string DefaultBridgePath => BridgePath(Environment.GetEnvironmentVariable("AWESOME_DOWNLOADER_DATA_DIR"));
+
+    public static string BridgePath(string? dataDirOverride) => Path.Combine(
+        dataDirOverride is { Length: > 0 } dir ? dir : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".awesome-downloader"),
+        "bridge.json");
 
     public static IEnumerable<JsonObject> Decode(Stream input)
     {

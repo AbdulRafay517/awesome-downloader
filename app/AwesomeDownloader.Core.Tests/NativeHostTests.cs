@@ -49,7 +49,8 @@ public sealed class NativeHostTests : IDisposable
     [Fact]
     public void DefaultBridgeLocationIsUserProfile()
     {
-        Assert.Equal(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".awesome-downloader", "bridge.json"), NativeHost.DefaultBridgePath);
+        Assert.Equal(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".awesome-downloader", "bridge.json"), NativeHost.BridgePath(null));
+        Assert.Equal(Path.Combine(_root, "bridge.json"), NativeHost.BridgePath(_root));
         var path = Path.Combine(_root, "bridge.json");
         File.WriteAllText(path, """{"port":17843,"token":"test-token-with-at-least-twenty-characters"}""");
         Assert.Equal(new BridgeConfig(17843, "test-token-with-at-least-twenty-characters"), NativeHost.ReadBridge(path));

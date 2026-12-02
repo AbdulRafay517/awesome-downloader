@@ -271,6 +271,7 @@ public sealed class YouTubeService(ToolPaths tools)
         if (tools.Deno is { } deno) { info.ArgumentList.Add("--js-runtimes"); info.ArgumentList.Add("deno:" + deno); }
         foreach (var arg in new[] { "--ffmpeg-location", tools.Ffmpeg }.Concat(args)) info.ArgumentList.Add(arg);
         using var process = Process.Start(info)!;
+        ChildJob.Shared.Assign(process);
         var stderr = Media.TailAsync(process.StandardError, 4000);
         var stdout = ReadStdoutAsync(process, onLine);
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);

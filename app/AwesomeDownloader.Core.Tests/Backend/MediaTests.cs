@@ -210,4 +210,23 @@ public sealed class MediaTests
             catch (OperationCanceledException) { }
         }
     }
+
+    [Fact]
+    public void ClosingTheJobKillsItsChildren()
+    {
+        var info = new ProcessStartInfo("cmd.exe") { UseShellExecute = false, CreateNoWindow = true };
+        foreach (var a in (string[])["/c", "ping", "-n", "30", "127.0.0.1"]) info.ArgumentList.Add(a);
+        using var process = Process.Start(info)!;
+        try
+        {
+            var job = new ChildJob();
+            job.Assign(process);
+            job.Dispose();
+            Assert.True(process.WaitForExit(5000), "process should die when the job handle closes");
+        }
+        finally
+        {
+            if (!process.HasExited) process.Kill(entireProcessTree: true);
+        }
+    }
 }
