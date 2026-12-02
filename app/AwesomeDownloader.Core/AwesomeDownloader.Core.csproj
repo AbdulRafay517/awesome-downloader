@@ -2,4 +2,9 @@
   <ItemGroup>
     <InternalsVisibleTo Include="AwesomeDownloader.Core.Tests" />
   </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Google.Protobuf" Version="3.36.2" />
+    <PackageReference Include="Grpc.Tools" Version="2.85.0" PrivateAssets="all" />
+    <Protobuf Include="Protos\**\*.proto" ProtoRoot="Protos" GrpcServices="None" Access="Internal" />
+  </ItemGroup>
 </Project>
