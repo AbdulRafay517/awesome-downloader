@@ -1,6 +1,11 @@
 name: Build Windows release candidate
 on:
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish a tagged GitHub Release (v<package.json version>) with the installer
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -31,3 +36,19 @@ jobs:
             release/latest.yml
           if-no-files-found: error
           retention-days: 7
+  publish:
+    if: inputs.publish
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5.0.0
+        with:
+          name: unsigned-windows-release-candidate
+          path: release
+      # gh fails if the tag already exists, so a version is never published twice.
+      - run: gh release create "v$(jq -r .version package.json)" release/* --target "$GITHUB_SHA" --title "v$(jq -r .version package.json)" --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}
