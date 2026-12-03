@@ -12,12 +12,11 @@ if ($Browser -eq 'Firefox') {
 $hostName = 'com.awesome.downloader'
 $installDirectory = Join-Path $env:USERPROFILE '.awesome-downloader\NativeMessaging'
 New-Item -ItemType Directory -Path $installDirectory -Force | Out-Null
-$manifestName = if ($Browser -eq 'Opera') { 'Chrome' } else { $Browser }
+$manifestName = if ($Browser -in 'Opera','Brave') { 'Chrome' } else { $Browser }
 $manifestPath = Join-Path $installDirectory "$manifestName.json"
 $manifest = [ordered]@{ name=$hostName; description='Awesome Downloader browser bridge'; path=$resolvedHost; type='stdio' }
 if ($Browser -eq 'Firefox') { $manifest.allowed_extensions = @($ExtensionId); $key = "HKCU:\Software\Mozilla\NativeMessagingHosts\$hostName" }
 elseif ($Browser -eq 'Edge') { $manifest.allowed_origins = @("chrome-extension://$ExtensionId/"); $key = "HKCU:\Software\Microsoft\Edge\NativeMessagingHosts\$hostName" }
-elseif ($Browser -eq 'Brave') { $manifest.allowed_origins = @("chrome-extension://$ExtensionId/"); $key = "HKCU:\Software\BraveSoftware\Brave-Browser\NativeMessagingHosts\$hostName" }
 else { $manifest.allowed_origins = @("chrome-extension://$ExtensionId/"); $key = "HKCU:\Software\Google\Chrome\NativeMessagingHosts\$hostName" }
 $priorContent = if (Test-Path -LiteralPath $manifestPath) { Get-Content -LiteralPath $manifestPath -Raw } else { $null }
 if ($priorContent -and $Browser -ne 'Firefox') {
