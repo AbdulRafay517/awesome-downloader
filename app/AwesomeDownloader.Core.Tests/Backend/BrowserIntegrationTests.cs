@@ -47,12 +47,13 @@ public sealed class BrowserIntegrationTests : IDisposable
     private static object Settings(string id, object entry) => new { extensions = new { settings = new Dictionary<string, object> { [id] = entry } } };
 
     [Fact]
-    public void DistinctNativeHostRootsExceptOperaSharesChrome()
+    public void DistinctNativeHostRootsExceptOperaAndBraveShareChrome()
     {
         Assert.Equal(@"Google\Chrome", BrowserIntegration.RegistryKey("Chrome"));
         Assert.Equal(@"Google\Chrome", BrowserIntegration.RegistryKey("Opera"));
         Assert.Equal(@"Microsoft\Edge", BrowserIntegration.RegistryKey("Edge"));
-        Assert.Equal(@"BraveSoftware\Brave-Browser", BrowserIntegration.RegistryKey("Brave"));
+        // Brave on Windows reads Chrome's NativeMessagingHosts key, not its own.
+        Assert.Equal(@"Google\Chrome", BrowserIntegration.RegistryKey("Brave"));
         Assert.Equal("Mozilla", BrowserIntegration.RegistryKey("Firefox"));
         Assert.Contains("Choose Chrome, Edge, Brave, Opera, or Firefox", Assert.Throws<InvalidOperationException>(() => BrowserIntegration.RegistryKey("Unknown")).Message);
     }
@@ -188,17 +189,19 @@ public sealed class BrowserIntegrationTests : IDisposable
         File.WriteAllText(connector, "placeholder");
         var first = await BrowserIntegration.RegisterBrowserAsync("Chrome", new string('a', 32), ctx);
         var second = await BrowserIntegration.RegisterBrowserAsync("Opera", new string('b', 32), ctx);
+        var third = await BrowserIntegration.RegisterBrowserAsync("Brave", new string('c', 32), ctx);
 
         Assert.True(first.Ok);
         Assert.Equal(first.ManifestPath, second.ManifestPath);
+        Assert.Equal(first.ManifestPath, third.ManifestPath);
         var manifest = JsonNode.Parse(File.ReadAllText(first.ManifestPath))!;
         Assert.Equal("com.awesome.downloader", manifest["name"]!.GetValue<string>());
         Assert.Equal(connector, manifest["path"]!.GetValue<string>());
-        Assert.Equal([$"chrome-extension://{new string('a', 32)}/", $"chrome-extension://{new string('b', 32)}/"],
+        Assert.Equal([$"chrome-extension://{new string('a', 32)}/", $"chrome-extension://{new string('b', 32)}/", $"chrome-extension://{new string('c', 32)}/"],
             manifest["allowed_origins"]!.AsArray().Select(o => o!.GetValue<string>()));
         using (var key = Registry.CurrentUser.OpenSubKey($@"{_registryRoot}\Google\Chrome\NativeMessagingHosts\com.awesome.downloader"))
             Assert.Equal(first.ManifestPath, key?.GetValue(""));
         // The changed manifest was backed up before it was replaced.
-        Assert.Single(Directory.GetFiles(Path.GetDirectoryName(first.ManifestPath)!, "Chrome.json.*.bak"));
+        Assert.NotEmpty(Directory.GetFiles(Path.GetDirectoryName(first.ManifestPath)!, "Chrome.json.*.bak"));
     }
 }

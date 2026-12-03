@@ -31,14 +31,15 @@ public static partial class BrowserIntegration
 
     private sealed record Spec(string Registry, string Data, bool Roaming, string Page, string[] Candidates, bool RootProfile = false, bool Firefox = false);
 
-    // Opera documents that its Windows native host is registered under Chrome.
+    // Opera documents that its Windows native host is registered under Chrome; Brave reads only Chrome's key too
+    // (its own BraveSoftware key is ignored, verified on Brave 1.100 / Chromium 158).
     private static readonly (string Name, Spec Spec)[] Browsers =
     [
         ("Chrome", new(@"Google\Chrome", @"Google\Chrome\User Data", false, "chrome://extensions/",
             [@"LOCALAPPDATA|Google\Chrome\Application\chrome.exe", @"ProgramFiles|Google\Chrome\Application\chrome.exe", @"ProgramFiles(x86)|Google\Chrome\Application\chrome.exe"])),
         ("Edge", new(@"Microsoft\Edge", @"Microsoft\Edge\User Data", false, "edge://extensions/",
             [@"ProgramFiles(x86)|Microsoft\Edge\Application\msedge.exe", @"ProgramFiles|Microsoft\Edge\Application\msedge.exe", @"LOCALAPPDATA|Microsoft\Edge\Application\msedge.exe"])),
-        ("Brave", new(@"BraveSoftware\Brave-Browser", @"BraveSoftware\Brave-Browser\User Data", false, "brave://extensions/",
+        ("Brave", new(@"Google\Chrome", @"BraveSoftware\Brave-Browser\User Data", false, "brave://extensions/",
             [@"LOCALAPPDATA|BraveSoftware\Brave-Browser\Application\brave.exe", @"ProgramFiles|BraveSoftware\Brave-Browser\Application\brave.exe", @"ProgramFiles(x86)|BraveSoftware\Brave-Browser\Application\brave.exe"])),
         ("Opera", new(@"Google\Chrome", @"Opera Software\Opera Stable", true, "opera://extensions/",
             [@"LOCALAPPDATA|Programs\Opera\launcher.exe", @"LOCALAPPDATA|Programs\Opera GX\launcher.exe", @"ProgramFiles|Opera\launcher.exe", @"ProgramFiles(x86)|Opera\launcher.exe"], RootProfile: true)),
@@ -63,8 +64,8 @@ public static partial class BrowserIntegration
         if (!(spec.Firefox ? FirefoxIdRe() : ChromiumIdRe()).IsMatch(extensionId)) throw new InvalidOperationException("Copy the extension ID from your browser’s extensions page.");
         var keyPath = $@"{ctx.RegistryRoot}\{spec.Registry}\NativeMessagingHosts\{Host}";
         var folder = Path.Combine(ctx.DataDirectory, "NativeMessaging");
-        // Opera and Chrome intentionally share the Chrome registry location and therefore one allow-list manifest.
-        var manifestPath = Path.Combine(folder, $"{(browser == "Opera" ? "Chrome" : browser)}.json");
+        // Browsers sharing the Chrome registry location share one allow-list manifest, or each would overwrite the other's.
+        var manifestPath = Path.Combine(folder, $"{(spec.Registry == @"Google\Chrome" ? "Chrome" : browser)}.json");
         var connector = Path.Combine(ctx.IntegrationRoot, "integration", "native-host.exe");
         var manifest = new JsonObject { ["name"] = Host, ["description"] = "Awesome Downloader browser bridge", ["path"] = connector, ["type"] = "stdio" };
         List<string> origins = [$"chrome-extension://{extensionId}/"];
