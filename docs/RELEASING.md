@@ -30,8 +30,15 @@ download asset just because a local package command succeeds.
    pull requests; contributors do not need write/admin access to submit them.
 
 Current gates: GitHub authentication, dependency source-distribution audit,
-clean-machine installer QA, and first release publication. Code signing and browser
-store publication are not configured. Do not advertise them as available.
+clean-machine installer QA, and first release publication. Browser store publication
+is not configured. Do not advertise it as available.
+
+Signing: when the `SIGNING_CERT_PFX_BASE64` and `SIGNING_CERT_PASSWORD` repository
+secrets are set, the release workflow signs `AwesomeDownloader.exe`, `native-host.exe`
+and the installer. It refuses to publish without them. The current certificate is
+self-signed ("Awesome Downloader (self-signed)"), so Windows still reports an unknown
+publisher; replace the secrets with a trusted certificate to change that. Every
+release needs a `## [<version>]` section in `CHANGELOG.md`, which becomes the release body.
 
 ## First WinUI release
 
