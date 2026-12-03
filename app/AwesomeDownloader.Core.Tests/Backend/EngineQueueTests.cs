@@ -149,7 +149,8 @@ public sealed class EngineQueueTests
         var before = f.Engine.Settings;
         await Assert.ThrowsAsync<InvalidOperationException>(() => f.Engine.UpdateSettingsAsync(Json(new { maxConcurrent = 1, connections = -1 })));
         Assert.Same(before, f.Engine.Settings);
-        var id = (await f.Engine.AddAsync(Json(new { url = f.Url + "/file.bin", scheduledAt = DateTimeOffset.UtcNow.AddMilliseconds(200).ToString("o") })))[0];
+        // Far enough ahead that a slow PersistAsync inside AddAsync cannot let a Tick promote it before the assert.
+        var id = (await f.Engine.AddAsync(Json(new { url = f.Url + "/file.bin", scheduledAt = DateTimeOffset.UtcNow.AddSeconds(2).ToString("o") })))[0];
         var d = Find(f, id);
         Assert.Equal("scheduled", d.Status);
         await Until(() => Finished(d));
