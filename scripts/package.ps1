@@ -17,6 +17,8 @@ Remove-Item -Recurse -Force $staging, $release -ErrorAction SilentlyContinue
 New-Item -ItemType Directory $staging, $release, $app, (Join-Path $staging 'runtime'), (Join-Path $staging 'licenses') | Out-Null
 
 Invoke-Checked dotnet publish app/AwesomeDownloader/AwesomeDownloader.csproj -c Release -r win-x64 "-p:Version=$Version" -o $staging
+# WinUI loads every window's compiled XAML from this index; without it the app dies with "XAML parsing failed".
+if (-not (Test-Path (Join-Path $staging 'AwesomeDownloader.pri'))) { throw 'AwesomeDownloader.pri missing from publish output' }
 Invoke-Checked powershell -NoProfile -ExecutionPolicy Bypass -File scripts/fetch-tools.ps1
 foreach ($tool in 'ffmpeg.exe', 'deno.exe') { Copy-Item (Join-Path $runtime $tool) (Join-Path $staging 'runtime') }
 
