@@ -13,6 +13,17 @@ function Invoke-Checked([string]$exe) {
     if ($LASTEXITCODE -ne 0) { throw "$exe exited with $LASTEXITCODE" }
 }
 
+# Signs only when SIGNING_CERT_PFX (a .pfx path) is set; SIGNING_CERT_PASSWORD is its password.
+# ponytail: our own exes only; bundled ffmpeg/deno/yt-dlp ship as their upstreams built them, and the NSIS uninstaller stays unsigned.
+function Invoke-Signing([string[]]$files) {
+    if (-not $env:SIGNING_CERT_PFX) { return }
+    $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" -ErrorAction SilentlyContinue |
+        Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName
+    if (-not $signtool) { throw 'signtool.exe not found; install the Windows SDK' }
+    Invoke-Checked $signtool sign /fd sha256 /f $env:SIGNING_CERT_PFX /p $env:SIGNING_CERT_PASSWORD /tr http://timestamp.digicert.com /td sha256 @files
+    foreach ($f in $files) { if (-not (Get-AuthenticodeSignature $f).SignerCertificate) { throw "$f is not signed" } }
+}
+
 Remove-Item -Recurse -Force $staging, $release -ErrorAction SilentlyContinue
 New-Item -ItemType Directory $staging, $release, $app, (Join-Path $staging 'runtime'), (Join-Path $staging 'licenses') | Out-Null
 
@@ -61,7 +72,10 @@ $makensis = @(
     (Get-Command makensis.exe -ErrorAction SilentlyContinue).Source
 ) | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
 if (-not $makensis) { throw 'makensis.exe not found; run scripts/setup-windows.ps1' }
+Invoke-Signing (Join-Path $staging 'AwesomeDownloader.exe'), (Join-Path $app 'integration\native-host.exe')
 $setup = Join-Path $release 'Awesome-Downloader-Setup.exe'
 Invoke-Checked $makensis /V2 /WX "/DVERSION=$Version" "/DSTAGING_DIR=$staging" "/DOUTPUT_FILE=$setup" build\installer.nsi
+# Before release-metadata: the updater checks the installer against SHA256SUMS.txt, so sign first.
+Invoke-Signing $setup
 & (Join-Path $PSScriptRoot 'release-metadata.ps1') -Setup $setup -Version $Version
 Get-ChildItem $release | Format-Table Name, Length

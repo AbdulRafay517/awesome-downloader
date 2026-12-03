@@ -1,14 +1,14 @@
 {
   "name": "awesome-downloader",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "description": "A Windows download manager with segmented transfers and browser video capture",
   "private": true,
   "repository": {
     "type": "git",
-    "url": "https://github.com/Ahmadkhattak1/awesome-downloader.git"
+    "url": "https://github.com/AbdulRafay517/awesome-downloader.git"
   },
   "bugs": {
-    "url": "https://github.com/Ahmadkhattak1/awesome-downloader/issues"
+    "url": "https://github.com/AbdulRafay517/awesome-downloader/issues"
   },
   "author": "Awesome Downloader contributors",
   "license": "MIT",

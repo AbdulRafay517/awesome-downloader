@@ -9,7 +9,7 @@ namespace AwesomeDownloader.Core.Tests;
 
 public sealed class UpdateCheckerTests : IDisposable
 {
-    private const string ReleasesUrl = "https://api.github.com/repos/Ahmadkhattak1/awesome-downloader/releases?per_page=20";
+    private const string ReleasesUrl = "https://api.github.com/repos/AbdulRafay517/awesome-downloader/releases?per_page=20";
     private const string Exe = "Awesome-Downloader-Setup.exe";
     private readonly string _dir = Path.Combine(Path.GetTempPath(), "ad-upd-" + Guid.NewGuid().ToString("N"));
 

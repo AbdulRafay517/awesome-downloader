@@ -20,7 +20,7 @@ public abstract record UpdateResult
     public sealed record Failed(string FriendlyMessage) : UpdateResult;
 }
 
-public sealed partial class UpdateChecker(HttpClient http, string currentVersion, string repo = "Ahmadkhattak1/awesome-downloader")
+public sealed partial class UpdateChecker(HttpClient http, string currentVersion, string repo = "AbdulRafay517/awesome-downloader")
 {
     public const int CheckIntervalHours = 6;
     private const string InstallerName = "Awesome-Downloader-Setup.exe";
