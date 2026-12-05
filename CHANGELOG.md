@@ -4,6 +4,15 @@ All notable changes to this fork are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.2.3] - 2026-12-05
+
+### Fixed
+- **Save image as...** and **Save page as...** no longer trigger both the
+  browser downloader and Awesome Downloader; images can still be sent explicitly
+  via the right-click **Download with Awesome Downloader** menu.
+- Small or cached browser downloads that finish before the extension can pause
+  them no longer trigger a duplicate download in Awesome Downloader.
+
 ## [0.2.2] - 2026-12-05
 
 ### Added
@@ -57,6 +66,7 @@ show "Unknown publisher", and SmartScreen may warn on first run.
   a failed update-installer start is explained, and the install-folder guard also applies to upgrades.
 - Fixed a timing race in the scheduled-download test (#9).
 
+[0.2.3]: https://github.com/AbdulRafay517/awesome-downloader/releases/tag/v0.2.3
 [0.2.2]: https://github.com/AbdulRafay517/awesome-downloader/releases/tag/v0.2.2
 [0.2.1]: https://github.com/AbdulRafay517/awesome-downloader/releases/tag/v0.2.1
 [0.2.0]: https://github.com/AbdulRafay517/awesome-downloader/releases/tag/v0.2.0
