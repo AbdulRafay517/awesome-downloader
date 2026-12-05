@@ -4,6 +4,13 @@ All notable changes to this fork are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.2.1] - 2026-12-05
+
+### Changed
+- The browser extension popup and video download bar now adapt to your Windows
+  accent color (using Windows 11's light/dark Fluent accent palette and
+  contrast-aware button text), updating live when you change your accent color.
+
 ## [0.2.0] - 2026-12-03
 
 First release of this fork (AbdulRafay517/awesome-downloader). It was forked from
@@ -41,4 +48,5 @@ show "Unknown publisher", and SmartScreen may warn on first run.
   a failed update-installer start is explained, and the install-folder guard also applies to upgrades.
 - Fixed a timing race in the scheduled-download test (#9).
 
+[0.2.1]: https://github.com/AbdulRafay517/awesome-downloader/releases/tag/v0.2.1
 [0.2.0]: https://github.com/AbdulRafay517/awesome-downloader/releases/tag/v0.2.0

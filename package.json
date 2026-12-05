@@ -1,6 +1,6 @@
 {
   "name": "awesome-downloader",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "A Windows download manager with segmented transfers and browser video capture",
   "private": true,
   "repository": {
