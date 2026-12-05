@@ -1,15 +1,19 @@
-/* Downloads require extension UI messages; page player metadata is bounded and sanitized. */
+/* Intercepts browser HTTP(S) downloads and handles extension UI messages; page player metadata is bounded and sanitized. */
 if(typeof importScripts==='function') importScripts('hls.js','youtube-media.js');
 const api = globalThis.browser || chrome;
 const HOST = 'com.awesome.downloader';
 const CACHE_KEY = 'mediaByTab';
 const SABR_KEY = 'sabrByTab';
 const ACCENT_KEY = 'accent';
+const INTERCEPT_KEY = 'interceptDownloads';
 const HEX_COLOR = /^#[0-9a-f]{6}$/i;
+const BAD_FILENAME = /[\x00-\x1f<>:"/\\|?*]/;
 let serial = Promise.resolve();
 let accentFetchedAt = 0, accentInFlight;
+let interceptEnabled;
 // Credentials stay in worker memory and are used only for the selected observed URL.
 const requestContext = new Map();
+const recentDownloadHeaders = new Map();
 const youtubePlayers=new Map(), youtubeObserved=new Map(), youtubeSabrObserved=new Map(), youtubeSabrSeed=new Map();
 function rememberSabrCapture(tabId,seed){
   youtubeSabrObserved.set(tabId,seed);
@@ -42,14 +46,19 @@ api.webRequest.onBeforeRequest?.addListener(details=>{
   if(youtubeSabrSeed.size>100)youtubeSabrSeed.delete(youtubeSabrSeed.keys().next().value);
 },{urls:['https://*.googlevideo.com/videoplayback*','https://googlevideo.com/videoplayback*']},['requestBody']);
 function rememberRequest(details) {
-  if(details.tabId<0 || !httpUrl(details.url))return;
-  let tab=requestContext.get(details.tabId);
-  if(!tab){tab=new Map();requestContext.set(details.tabId,tab);if(requestContext.size>50)requestContext.delete(requestContext.keys().next().value);}
+  const url=httpUrl(details.url);
+  if(!url)return;
   const headers={};
   for(const h of details.requestHeaders||[]) {
     const name=h.name.toLowerCase();
     if(['cookie','authorization','user-agent','referer','origin'].includes(name)&&typeof h.value==='string'&&h.value.length<=16384&&!/[\r\n]/.test(h.value))headers[name]=h.value;
   }
+  recentDownloadHeaders.delete(url);
+  recentDownloadHeaders.set(url,{headers,method:String(details.method||'GET').toUpperCase(),time:Date.now()});
+  if(recentDownloadHeaders.size>200)recentDownloadHeaders.delete(recentDownloadHeaders.keys().next().value);
+  if(details.tabId<0)return;
+  let tab=requestContext.get(details.tabId);
+  if(!tab){tab=new Map();requestContext.set(details.tabId,tab);if(requestContext.size>50)requestContext.delete(requestContext.keys().next().value);}
   tab.set(details.url,headers);if(tab.size>100)tab.delete(tab.keys().next().value);
 }
 // Chromium (which now also defines `browser`) withholds Cookie and Referer unless extraHeaders is requested; Firefox has no such option.
@@ -87,7 +96,7 @@ function nativeSend(payload) {
     else browser.runtime.sendNativeMessage(HOST, payload).then(result => result?.ok ? resolve(result) : reject(new Error(result?.error || 'Desktop rejected download.')), reject);
   });
 }
-async function enqueue(item, tabId) {
+async function enqueue(item, tabId, explicitHeaders) {
   let sabr;
   if(item.sabrSelection){
     const player=youtubePlayers.get(tabId), selection=item.sabrSelection;
@@ -106,7 +115,7 @@ async function enqueue(item, tabId) {
   const url = httpUrl(sabr?.serverAbrStreamingUrl||item.url);
   if (!url) throw new Error('Only direct HTTP and HTTPS links are supported.');
   if (unsupported(url, item.mime) || item.unsupported) throw new Error(item.reason || 'DASH streams are unsupported.');
-  const requestHeaders=requestContext.get(tabId)?.get(url);
+  const requestHeaders=explicitHeaders??requestContext.get(tabId)?.get(url);
   return nativeSend({action: 'download', url, youtubeFormat:item.youtubeFormat, sabr, startNow:item.startNow===true, audioUrl:httpUrl(item.audioUrl)||undefined, outputFormat:item.outputFormat, filename: item.filename, referer: httpUrl(requestHeaders?.referer || item.referer) || undefined,requestHeaders});
 }
 function updateSession(key,change) {
@@ -189,6 +198,56 @@ async function refreshAccent(force = false) {
   })().finally(() => { accentInFlight = undefined; });
   return accentInFlight;
 }
+function cleanFilename(value) {
+  if (typeof value !== 'string' || !value) return undefined;
+  const base = value.split(/[\\/]/).filter(Boolean).pop();
+  if (!base || base.length > 255 || base === '.' || base === '..' || BAD_FILENAME.test(base)) return undefined;
+  return base;
+}
+function takeDownloadRequest(urls) {
+  const now = Date.now();
+  for (const raw of urls) {
+    const url = httpUrl(raw);
+    if (!url) continue;
+    const entry = recentDownloadHeaders.get(url);
+    if (!entry) continue;
+    if (now - entry.time > 120000) { recentDownloadHeaders.delete(url); continue; }
+    return entry;
+  }
+  return null;
+}
+async function isInterceptEnabled() {
+  if (typeof interceptEnabled === 'boolean') return interceptEnabled;
+  try {
+    const data = await api.storage.local.get(INTERCEPT_KEY);
+    interceptEnabled = data[INTERCEPT_KEY] !== false;
+  } catch { interceptEnabled = true; }
+  return interceptEnabled;
+}
+api.storage?.onChanged?.addListener((changes, area) => {
+  if (area === 'local' && INTERCEPT_KEY in changes) interceptEnabled = changes[INTERCEPT_KEY].newValue !== false;
+});
+async function handleBrowserDownload(item) {
+  if (!item || typeof item.id !== 'number') return;
+  if (item.state && item.state !== 'in_progress') return;
+  if (item.byExtensionId && item.byExtensionId === api.runtime.id) return;
+  if (!(await isInterceptEnabled())) return;
+  const url = httpUrl(item.finalUrl) || httpUrl(item.url);
+  if (!url || unsupported(url, item.mime)) return;
+  const req = takeDownloadRequest([item.finalUrl, item.url]);
+  if (req?.method && req.method !== 'GET' && req.method !== 'HEAD') return;
+  const headers = req?.headers && Object.keys(req.headers).length ? req.headers : undefined;
+  try { await api.downloads.pause(item.id); } catch {}
+  try {
+    await enqueue({url, filename: cleanFilename(item.filename), referer: httpUrl(headers?.referer || item.referrer) || undefined, mime: item.mime}, undefined, headers);
+    try { await api.downloads.cancel(item.id); } catch {}
+    try { await api.downloads.erase({id: item.id}); } catch {}
+  } catch (e) {
+    await api.storage.local.set({lastError: e.message}).catch(() => {});
+    try { await api.downloads.resume(item.id); } catch {}
+  }
+}
+api.downloads?.onCreated?.addListener(item => { handleBrowserDownload(item).catch(() => {}); });
 api.runtime.onStartup?.addListener(() => { refreshAccent(true).catch(() => {}); });
 api.windows?.onFocusChanged?.addListener(id => {
   if (id !== -1 && id !== api.windows.WINDOW_ID_NONE) refreshAccent().catch(() => {});

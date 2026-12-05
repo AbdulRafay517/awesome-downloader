@@ -4,14 +4,14 @@ const vm=require('node:vm');
 const fs=require('node:fs');
 const path=require('node:path');
 function harness({initialData={},webRequest={},nativeReply}={}){
-  const events={},specs={},nativeRequests=[];
+  const events={},specs={},nativeRequests=[],downloadCalls=[];
   const event=name=>({addListener(fn,filter,spec){events[name]=fn;specs[name]=spec;}});
   const data=structuredClone(initialData);
-  const storage={async get(key){return structuredClone({[key]:data[key]});},async set(value){Object.assign(data,structuredClone(value));},async remove(key){delete data[key];}};
-  const browser={runtime:{id:'extension-id',onMessage:event('message'),onInstalled:event('installed'),onStartup:event('startup'),async sendNativeMessage(host,payload){nativeRequests.push(structuredClone(payload));return nativeReply?nativeReply(payload):{ok:true};}},storage:{session:storage,local:storage},webRequest:{...webRequest,onHeadersReceived:event('response'),onBeforeRequest:event('beforeRequest'),onBeforeSendHeaders:event('requestHeaders')},tabs:{onRemoved:event('removed'),onUpdated:event('updated')},windows:{WINDOW_ID_NONE:-1,onFocusChanged:event('focusChanged')},contextMenus:{onClicked:event('context'),async removeAll(){},create(){}},action:{async setBadgeText(){}}};
+  const storage={async get(key){if(Array.isArray(key)){const out={};for(const k of key)out[k]=data[k];return structuredClone(out);}return structuredClone({[key]:data[key]});},async set(value){const changes={};for(const [k,v] of Object.entries(value)){changes[k]={oldValue:data[k],newValue:v};data[k]=structuredClone(v);}events.storageChanged?.(changes,'local');},async remove(key){delete data[key];}};
+  const browser={runtime:{id:'extension-id',onMessage:event('message'),onInstalled:event('installed'),onStartup:event('startup'),async sendNativeMessage(host,payload){nativeRequests.push(structuredClone(payload));return nativeReply?nativeReply(payload):{ok:true};}},storage:{session:storage,local:storage,onChanged:event('storageChanged')},webRequest:{...webRequest,onHeadersReceived:event('response'),onBeforeRequest:event('beforeRequest'),onBeforeSendHeaders:event('requestHeaders')},downloads:{onCreated:event('download'),async pause(id){downloadCalls.push(['pause',id]);},async cancel(id){downloadCalls.push(['cancel',id]);},async erase(query){downloadCalls.push(['erase',query.id]);},async resume(id){downloadCalls.push(['resume',id]);}},tabs:{onRemoved:event('removed'),onUpdated:event('updated')},windows:{WINDOW_ID_NONE:-1,onFocusChanged:event('focusChanged')},contextMenus:{onClicked:event('context'),async removeAll(){},create(){}},action:{async setBadgeText(){}}};
   browser.tabs.sendMessage=async()=>({ok:true});
   vm.runInNewContext(fs.readFileSync(path.join(__dirname,'background.js'),'utf8'),{browser,URL,URLSearchParams,Uint8Array,btoa:value=>Buffer.from(value,'binary').toString('base64'),youtubeMedia:require('./youtube-media.js')});
-  return {events,specs,data,nativeRequests,request(message,sender){return new Promise(resolve=>{const accepted=events.message(message,sender,resolve);if(accepted!==true)resolve(undefined);});}};
+  return {events,specs,data,nativeRequests,downloadCalls,request(message,sender){return new Promise(resolve=>{const accepted=events.message(message,sender,resolve);if(accepted!==true)resolve(undefined);});}};
 }
 test('video selection forwards explicit one-click download intent',async()=>{
   const h=harness(),sender={id:'extension-id',tab:{id:3}};
@@ -85,10 +85,44 @@ test('SABR choices are hidden until the browser captures a usable session',async
  await h.request({action:'playerResponse',data:{videoId:'wLdZWyLOJCI',title:'Captured',sabr:true,sabrUrl:'https://r1.googlevideo.com/videoplayback?id=asset&sabr=1&expire=9999999999',ustreamerConfig:'AQID',clientName:1,clientVersion:'2.20261022.00.00',formats:[{itag:137,mimeType:'video/mp4',height:1080,qualityLabel:'1080p',bitrate:3000000},{itag:140,mimeType:'audio/mp4',bitrate:128000}]}},sender);
  const result=await h.request({action:'listForFrame'},sender);assert.equal(result.items.length,0);assert.match(result.notice,/captured/i);
 });
-test('ordinary browser downloads are never intercepted',()=>{
+test('browser HTTP(S) downloads are intercepted, forwarded with headers, and canceled in the browser',async()=>{
  const h=harness();
- assert.equal(h.events.download,undefined);
+ const url='https://cdn.example.com/releases/app-setup.exe';
+ h.events.requestHeaders({tabId:-1,url,method:'GET',requestHeaders:[{name:'Cookie',value:'auth=secret'},{name:'Referer',value:'https://example.com/download'}]});
+ h.events.download({id:42,url:'https://example.com/latest',finalUrl:url,filename:'C:\\Users\\test\\Downloads\\app-setup.exe',referrer:'https://example.com/page',state:'in_progress'});
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(h.nativeRequests.length,1);
+ assert.equal(h.nativeRequests[0].url,url);
+ assert.equal(h.nativeRequests[0].filename,'app-setup.exe');
+ assert.equal(h.nativeRequests[0].referer,'https://example.com/download');
+ assert.equal(h.nativeRequests[0].requestHeaders.cookie,'auth=secret');
+ assert.equal(h.nativeRequests[0].startNow,false);
+ assert.deepEqual(h.downloadCalls,[['pause',42],['cancel',42],['erase',42]]);
+});
+test('non-HTTP, POST, completed, and disabled downloads stay in the browser',async()=>{
+ const h=harness();
+ h.events.download({id:1,url:'blob:https://example.com/123',state:'in_progress'});
+ h.events.download({id:2,url:'data:text/plain;base64,aGk=',state:'in_progress'});
+ h.events.download({id:3,url:'https://example.com/old.zip',state:'complete'});
+ h.events.requestHeaders({tabId:5,url:'https://example.com/export',method:'POST',requestHeaders:[]});
+ h.events.download({id:4,url:'https://example.com/export',state:'in_progress'});
+ await new Promise(resolve=>setImmediate(resolve));
  assert.equal(h.nativeRequests.length,0);
+ assert.equal(h.downloadCalls.length,0);
+ // Turning off the toggle lets ordinary downloads stay in the browser.
+ h.events.storageChanged({interceptDownloads:{newValue:false}},'local');
+ h.events.download({id:5,url:'https://example.com/file.zip',state:'in_progress'});
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(h.nativeRequests.length,0);
+ assert.equal(h.downloadCalls.length,0);
+});
+test('browser download resumes automatically if the desktop app fails to accept it',async()=>{
+ const h=harness({nativeReply:()=>({ok:false,error:'Desktop unavailable'})});
+ h.events.download({id:77,url:'https://example.com/archive.zip',state:'in_progress'});
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(h.nativeRequests.length,1);
+ assert.deepEqual(h.downloadCalls,[['pause',77],['resume',77]]);
+ assert.equal(h.data.lastError,'Desktop unavailable');
 });
 test('explicit context-menu downloads still hand off exactly once',async()=>{
  const h=harness();
