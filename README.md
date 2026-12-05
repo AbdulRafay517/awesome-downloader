@@ -16,7 +16,9 @@ Windows installer with Start-menu and
 desktop shortcuts. No GitHub account, Node.js, or developer tools are needed for
 the desktop app.
 
-The installer is currently an unsigned preview. Browser video buttons require
+The installer is currently an unsigned preview (code signing via the
+[SignPath Foundation](https://signpath.org/) is pending approval; see
+[Code signing policy](#code-signing-policy) below). Browser video buttons require
 one manual "Load unpacked" setup; browser-store listings are not available.
 
 ## Features
@@ -91,3 +93,13 @@ their own licenses, including GPL-covered FFmpeg components; see
 [THIRD-PARTY.md](THIRD-PARTY.md). Proprietary binaries, extracted evidence, local
 research and test screenshots are not part of the public source.
 Only download content you are permitted to save.
+
+## Code signing policy
+
+Free code signing is provided by [SignPath.io](https://signpath.io/), with a
+certificate by the [SignPath Foundation](https://signpath.org/).
+
+- **Committers and reviewers**: Project maintainers (`AbdulRafay517`).
+- **Approvers**: Project maintainers (`AbdulRafay517`).
+- **Privacy**: This software does not collect or transmit personal data or
+  telemetry; see [PRIVACY.md](PRIVACY.md).
