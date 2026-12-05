@@ -204,6 +204,11 @@ function cleanFilename(value) {
   if (!base || base.length > 255 || base === '.' || base === '..' || BAD_FILENAME.test(base)) return undefined;
   return base;
 }
+function isBrowserSavedAsset(url, mime = '', filename = '') {
+  if (/^(?:image\/|text\/html\b|multipart\/related\b)/i.test(mime)) return true;
+  if (!mime && /\.(?:jpe?g|png|gif|webp|avif|svg|ico|bmp|html?|mhtml?)(?:[?#]|$)/i.test(filename || url)) return true;
+  return false;
+}
 function takeDownloadRequest(urls) {
   const now = Date.now();
   for (const raw of urls) {
@@ -224,6 +229,7 @@ async function isInterceptEnabled() {
   } catch { interceptEnabled = true; }
   return interceptEnabled;
 }
+isInterceptEnabled().catch(() => {});
 api.storage?.onChanged?.addListener((changes, area) => {
   if (area === 'local' && INTERCEPT_KEY in changes) interceptEnabled = changes[INTERCEPT_KEY].newValue !== false;
 });
@@ -231,15 +237,35 @@ async function handleBrowserDownload(item) {
   if (!item || typeof item.id !== 'number') return;
   if (item.state && item.state !== 'in_progress') return;
   if (item.byExtensionId && item.byExtensionId === api.runtime.id) return;
-  if (!(await isInterceptEnabled())) return;
+  if (interceptEnabled === false) return;
   const url = httpUrl(item.finalUrl) || httpUrl(item.url);
-  if (!url || unsupported(url, item.mime)) return;
+  const filename = cleanFilename(item.filename);
+  if (!url || unsupported(url, item.mime) || isBrowserSavedAsset(url, item.mime, filename)) return;
   const req = takeDownloadRequest([item.finalUrl, item.url]);
   if (req?.method && req.method !== 'GET' && req.method !== 'HEAD') return;
   const headers = req?.headers && Object.keys(req.headers).length ? req.headers : undefined;
-  try { await api.downloads.pause(item.id); } catch {}
+  // Pause synchronously before any await so small/cached downloads cannot finish in the browser first.
+  let pauseTask;
+  try { pauseTask = Promise.resolve(api.downloads.pause(item.id)); } catch (err) { pauseTask = Promise.reject(err); }
+  if (!(await isInterceptEnabled())) {
+    await pauseTask.catch(() => {});
+    try { await api.downloads.resume(item.id); } catch {}
+    return;
+  }
   try {
-    await enqueue({url, filename: cleanFilename(item.filename), referer: httpUrl(headers?.referer || item.referrer) || undefined, mime: item.mime}, undefined, headers);
+    await pauseTask;
+  } catch {
+    // Browser already completed or canceled this download; do not start a duplicate in Awesome Downloader.
+    return;
+  }
+  if (typeof api.downloads.search === 'function') {
+    try {
+      const [current] = await api.downloads.search({id: item.id});
+      if (current && current.state !== 'in_progress') return;
+    } catch {}
+  }
+  try {
+    await enqueue({url, filename, referer: httpUrl(headers?.referer || item.referrer) || undefined, mime: item.mime}, undefined, headers);
     try { await api.downloads.cancel(item.id); } catch {}
     try { await api.downloads.erase({id: item.id}); } catch {}
   } catch (e) {
@@ -256,7 +282,7 @@ api.runtime.onInstalled.addListener(async () => {
   refreshAccent(true).catch(() => {});
   try {
     await api.contextMenus.removeAll();
-    api.contextMenus.create({id: 'awesome-link', title: 'Download with Awesome Downloader', contexts: ['link', 'video', 'audio']});
+    api.contextMenus.create({id: 'awesome-link', title: 'Download with Awesome Downloader', contexts: ['link', 'video', 'audio', 'image']});
     api.contextMenus.create({id: 'awesome-page', title: 'Find downloadable links on this page', contexts: ['page']});
   } catch (error) { await api.storage.local.set({lastError: error.message}); }
 });

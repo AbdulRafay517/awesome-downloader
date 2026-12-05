@@ -3,12 +3,12 @@ const assert=require('node:assert/strict');
 const vm=require('node:vm');
 const fs=require('node:fs');
 const path=require('node:path');
-function harness({initialData={},webRequest={},nativeReply}={}){
+function harness({initialData={},webRequest={},nativeReply,downloads={}}={}){
   const events={},specs={},nativeRequests=[],downloadCalls=[];
   const event=name=>({addListener(fn,filter,spec){events[name]=fn;specs[name]=spec;}});
   const data=structuredClone(initialData);
   const storage={async get(key){if(Array.isArray(key)){const out={};for(const k of key)out[k]=data[k];return structuredClone(out);}return structuredClone({[key]:data[key]});},async set(value){const changes={};for(const [k,v] of Object.entries(value)){changes[k]={oldValue:data[k],newValue:v};data[k]=structuredClone(v);}events.storageChanged?.(changes,'local');},async remove(key){delete data[key];}};
-  const browser={runtime:{id:'extension-id',onMessage:event('message'),onInstalled:event('installed'),onStartup:event('startup'),async sendNativeMessage(host,payload){nativeRequests.push(structuredClone(payload));return nativeReply?nativeReply(payload):{ok:true};}},storage:{session:storage,local:storage,onChanged:event('storageChanged')},webRequest:{...webRequest,onHeadersReceived:event('response'),onBeforeRequest:event('beforeRequest'),onBeforeSendHeaders:event('requestHeaders')},downloads:{onCreated:event('download'),async pause(id){downloadCalls.push(['pause',id]);},async cancel(id){downloadCalls.push(['cancel',id]);},async erase(query){downloadCalls.push(['erase',query.id]);},async resume(id){downloadCalls.push(['resume',id]);}},tabs:{onRemoved:event('removed'),onUpdated:event('updated')},windows:{WINDOW_ID_NONE:-1,onFocusChanged:event('focusChanged')},contextMenus:{onClicked:event('context'),async removeAll(){},create(){}},action:{async setBadgeText(){}}};
+  const browser={runtime:{id:'extension-id',onMessage:event('message'),onInstalled:event('installed'),onStartup:event('startup'),async sendNativeMessage(host,payload){nativeRequests.push(structuredClone(payload));return nativeReply?nativeReply(payload):{ok:true};}},storage:{session:storage,local:storage,onChanged:event('storageChanged')},webRequest:{...webRequest,onHeadersReceived:event('response'),onBeforeRequest:event('beforeRequest'),onBeforeSendHeaders:event('requestHeaders')},downloads:{onCreated:event('download'),async pause(id){downloadCalls.push(['pause',id]);if(downloads.pause)return downloads.pause(id);},async cancel(id){downloadCalls.push(['cancel',id]);},async erase(query){downloadCalls.push(['erase',query.id]);},async resume(id){downloadCalls.push(['resume',id]);},...(downloads.search?{search:downloads.search}:{})},tabs:{onRemoved:event('removed'),onUpdated:event('updated')},windows:{WINDOW_ID_NONE:-1,onFocusChanged:event('focusChanged')},contextMenus:{onClicked:event('context'),async removeAll(){},create(){}},action:{async setBadgeText(){}}};
   browser.tabs.sendMessage=async()=>({ok:true});
   vm.runInNewContext(fs.readFileSync(path.join(__dirname,'background.js'),'utf8'),{browser,URL,URLSearchParams,Uint8Array,btoa:value=>Buffer.from(value,'binary').toString('base64'),youtubeMedia:require('./youtube-media.js')});
   return {events,specs,data,nativeRequests,downloadCalls,request(message,sender){return new Promise(resolve=>{const accepted=events.message(message,sender,resolve);if(accepted!==true)resolve(undefined);});}};
@@ -123,6 +123,21 @@ test('browser download resumes automatically if the desktop app fails to accept 
  assert.equal(h.nativeRequests.length,1);
  assert.deepEqual(h.downloadCalls,[['pause',77],['resume',77]]);
  assert.equal(h.data.lastError,'Desktop unavailable');
+});
+test('Save image/page as and already-finished browser downloads never trigger a duplicate download',async()=>{
+ const h=harness();
+ h.events.download({id:81,url:'https://cdn.example.com/photo',mime:'image/jpeg',state:'in_progress'});
+ h.events.download({id:82,url:'https://cdn.example.com/pic.png',state:'in_progress'});
+ h.events.download({id:83,url:'https://example.com/article',mime:'text/html',state:'in_progress'});
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(h.nativeRequests.length,0);
+ assert.equal(h.downloadCalls.length,0);
+ // If the browser already completed a tiny/cached download before pause(), do not also send it to Awesome Downloader.
+ const raced=harness({downloads:{pause:async()=>{throw new Error('Download must be in progress');}}});
+ raced.events.download({id:84,url:'https://example.com/small.bin',state:'in_progress'});
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(raced.nativeRequests.length,0);
+ assert.deepEqual(raced.downloadCalls,[['pause',84]]);
 });
 test('explicit context-menu downloads still hand off exactly once',async()=>{
  const h=harness();
