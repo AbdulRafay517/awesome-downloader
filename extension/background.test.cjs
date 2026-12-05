@@ -3,12 +3,12 @@ const assert=require('node:assert/strict');
 const vm=require('node:vm');
 const fs=require('node:fs');
 const path=require('node:path');
-function harness({initialData={},webRequest={}}={}) {
+function harness({initialData={},webRequest={},nativeReply}={}){
   const events={},specs={},nativeRequests=[];
   const event=name=>({addListener(fn,filter,spec){events[name]=fn;specs[name]=spec;}});
   const data=structuredClone(initialData);
   const storage={async get(key){return structuredClone({[key]:data[key]});},async set(value){Object.assign(data,structuredClone(value));},async remove(key){delete data[key];}};
-  const browser={runtime:{id:'extension-id',onMessage:event('message'),onInstalled:event('installed'),async sendNativeMessage(host,payload){nativeRequests.push(structuredClone(payload));return {ok:true};}},storage:{session:storage,local:storage},webRequest:{...webRequest,onHeadersReceived:event('response'),onBeforeRequest:event('beforeRequest'),onBeforeSendHeaders:event('requestHeaders')},tabs:{onRemoved:event('removed'),onUpdated:event('updated')},contextMenus:{onClicked:event('context'),async removeAll(){},create(){}},action:{async setBadgeText(){}}};
+  const browser={runtime:{id:'extension-id',onMessage:event('message'),onInstalled:event('installed'),onStartup:event('startup'),async sendNativeMessage(host,payload){nativeRequests.push(structuredClone(payload));return nativeReply?nativeReply(payload):{ok:true};}},storage:{session:storage,local:storage},webRequest:{...webRequest,onHeadersReceived:event('response'),onBeforeRequest:event('beforeRequest'),onBeforeSendHeaders:event('requestHeaders')},tabs:{onRemoved:event('removed'),onUpdated:event('updated')},windows:{WINDOW_ID_NONE:-1,onFocusChanged:event('focusChanged')},contextMenus:{onClicked:event('context'),async removeAll(){},create(){}},action:{async setBadgeText(){}}};
   browser.tabs.sendMessage=async()=>({ok:true});
   vm.runInNewContext(fs.readFileSync(path.join(__dirname,'background.js'),'utf8'),{browser,URL,URLSearchParams,Uint8Array,btoa:value=>Buffer.from(value,'binary').toString('base64'),youtubeMedia:require('./youtube-media.js')});
   return {events,specs,data,nativeRequests,request(message,sender){return new Promise(resolve=>{const accepted=events.message(message,sender,resolve);if(accepted!==true)resolve(undefined);});}};
@@ -154,4 +154,26 @@ test('media cache is bounded, deduplicated, and cleared on navigation',async()=>
   assert.equal(result.items.length,100); assert.equal(new Set(result.items.map(i=>i.url)).size,100);
   h.events.updated(9,{status:'loading'});
   result=await h.request({action:'listForFrame'},sender); assert.equal(result.items.length,0);
+});
+test('Windows accent palette is fetched, cached, and survives native host errors',async()=>{
+  let reply={ok:true,light:'#CF0000',dark:'#FF6748'};
+  const h=harness({nativeReply:()=>reply}),sender={id:'extension-id'};
+  const first=await h.request({action:'accent'},sender);
+  assert.deepEqual(structuredClone(first),{ok:true,accent:{light:'#cf0000',dark:'#ff6748'}});
+  assert.deepEqual(structuredClone(h.data.accent),{light:'#cf0000',dark:'#ff6748'});
+  assert.equal(h.nativeRequests.length,1);
+  // Cached within TTL: no second native call.
+  const cached=await h.request({action:'accent'},sender);
+  assert.deepEqual(structuredClone(cached),{ok:true,accent:{light:'#cf0000',dark:'#ff6748'}});
+  assert.equal(h.nativeRequests.length,1);
+  // Forced refresh picks up a changed Windows accent color.
+  reply={ok:true,light:'#107C10',dark:'#6CCB5F'};
+  const refreshed=await h.request({action:'accent',refresh:true},sender);
+  assert.deepEqual(structuredClone(refreshed),{ok:true,accent:{light:'#107c10',dark:'#6ccb5f'}});
+  assert.deepEqual(structuredClone(h.data.accent),{light:'#107c10',dark:'#6ccb5f'});
+  assert.equal(h.nativeRequests.length,2);
+  // If the native host is unavailable, fall back to the last known accent without erroring.
+  reply={ok:false,error:'Native host unavailable'};
+  const fallback=await h.request({action:'accent',refresh:true},sender);
+  assert.deepEqual(structuredClone(fallback),{ok:true,accent:{light:'#107c10',dark:'#6ccb5f'}});
 });

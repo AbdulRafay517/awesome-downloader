@@ -4,7 +4,10 @@ const api = globalThis.browser || chrome;
 const HOST = 'com.awesome.downloader';
 const CACHE_KEY = 'mediaByTab';
 const SABR_KEY = 'sabrByTab';
+const ACCENT_KEY = 'accent';
+const HEX_COLOR = /^#[0-9a-f]{6}$/i;
 let serial = Promise.resolve();
+let accentFetchedAt = 0, accentInFlight;
 // Credentials stay in worker memory and are used only for the selected observed URL.
 const requestContext = new Map();
 const youtubePlayers=new Map(), youtubeObserved=new Map(), youtubeSabrObserved=new Map(), youtubeSabrSeed=new Map();
@@ -160,7 +163,38 @@ api.webRequest.onHeadersReceived.addListener(details => {
 }, {urls: ['http://*/*', 'https://*/*']}, ['responseHeaders']);
 api.tabs.onRemoved.addListener(tabId => {youtubePlayers.delete(tabId);youtubeObserved.delete(tabId);clearSabrCapture(tabId);requestContext.delete(tabId);hlsSeen.delete(tabId);updateCache(map => { delete map[tabId]; }).catch(() => {});});
 api.tabs.onUpdated.addListener((tabId, change) => { if (change.status === 'loading') {youtubePlayers.delete(tabId);youtubeObserved.delete(tabId);clearSabrCapture(tabId);requestContext.delete(tabId);hlsSeen.delete(tabId);updateCache(map => { delete map[tabId]; }).catch(() => {});} });
+function sanitizeAccent(value) {
+  return value && HEX_COLOR.test(value.light || '') && HEX_COLOR.test(value.dark || '')
+    ? {light: value.light.toLowerCase(), dark: value.dark.toLowerCase()} : null;
+}
+async function refreshAccent(force = false) {
+  if (!force && Date.now() - accentFetchedAt < 2000) {
+    try { return sanitizeAccent((await api.storage.local.get(ACCENT_KEY))[ACCENT_KEY]); } catch { return null; }
+  }
+  if (accentInFlight) return accentInFlight;
+  accentInFlight = (async () => {
+    let stored = null;
+    try { stored = sanitizeAccent((await api.storage.local.get(ACCENT_KEY))[ACCENT_KEY]); } catch {}
+    try {
+      const next = sanitizeAccent(await nativeSend({action: 'accent'}));
+      accentFetchedAt = Date.now();
+      if (next && (next.light !== stored?.light || next.dark !== stored?.dark)) {
+        await api.storage.local.set({[ACCENT_KEY]: next});
+      }
+      return next || stored;
+    } catch {
+      accentFetchedAt = Date.now();
+      return stored;
+    }
+  })().finally(() => { accentInFlight = undefined; });
+  return accentInFlight;
+}
+api.runtime.onStartup?.addListener(() => { refreshAccent(true).catch(() => {}); });
+api.windows?.onFocusChanged?.addListener(id => {
+  if (id !== -1 && id !== api.windows.WINDOW_ID_NONE) refreshAccent().catch(() => {});
+});
 api.runtime.onInstalled.addListener(async () => {
+  refreshAccent(true).catch(() => {});
   try {
     await api.contextMenus.removeAll();
     api.contextMenus.create({id: 'awesome-link', title: 'Download with Awesome Downloader', contexts: ['link', 'video', 'audio']});
@@ -193,6 +227,7 @@ api.runtime.onMessage.addListener((message, sender, respond) => {
       }
       return {ok:true};
     }
+    if (message.action === 'accent') return {ok: true, accent: await refreshAccent(message.refresh === true)};
     if (message.action === 'remember' && sender.tab) { await remember(sender.tab.id, message.items || []); return {ok: true}; }
     if (message.action === 'download') {
       const tabId=sender.tab?.id ?? message.tabId;

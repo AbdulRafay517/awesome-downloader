@@ -2,9 +2,33 @@
   const api = globalThis.browser || chrome;
   const seen = new WeakSet();
   const records = new Set();
+  const HEX_COLOR = /^#[0-9a-f]{6}$/i;
+  let accent = null;
   let pending = false;
   let stopped = false, scanFrame, mutationObserver, scrollTimer, scrolling=false;
   const listeners = new AbortController();
+  function onAccent(hex) {
+    const channel = offset => {
+      const value = parseInt(hex.slice(offset, offset + 2), 16) / 255;
+      return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+    };
+    return 0.2126 * channel(1) + 0.7152 * channel(3) + 0.0722 * channel(5) > 0.1791 ? '#000' : '#fff';
+  }
+  function applyAccent(host) {
+    if (!accent || !host.style.setProperty) return;
+    host.style.setProperty('--win-accent-light', accent.light);
+    host.style.setProperty('--win-accent-dark', accent.dark);
+    host.style.setProperty('--win-on-accent-light', accent.onLight);
+    host.style.setProperty('--win-on-accent-dark', accent.onDark);
+  }
+  function setAccent(value) {
+    if (!value || !HEX_COLOR.test(value.light || '') || !HEX_COLOR.test(value.dark || '')) return;
+    accent = {light: value.light, dark: value.dark, onLight: onAccent(value.light), onDark: onAccent(value.dark)};
+    for (const record of records) applyAccent(record.host);
+  }
+  function onStorageChange(changes, area) {
+    if (area === 'local' && changes.accent) setAccent(changes.accent.newValue);
+  }
   const resizeObserver = new ResizeObserver(() => position());
   const intersectionObserver = new IntersectionObserver(entries => {
     for(const entry of entries){
@@ -25,6 +49,7 @@
     for(const record of records){record.sourceObserver?.disconnect();record.host.remove();}
     records.clear();
     try{api.runtime.onMessage.removeListener(onMessage);}catch{}
+    try{api.storage?.onChanged?.removeListener?.(onStorageChange);}catch{}
   }
   function connected() {
     if(stopped)return false;
@@ -46,8 +71,9 @@
       seen.add(video);
       const host = document.createElement('div');
       host.style.cssText = 'position:fixed;z-index:2147483647;display:none;pointer-events:auto';
+      applyAccent(host);
       const shadow = host.attachShadow({mode:'closed'});
-      shadow.innerHTML = '<style>:host{--fg:rgba(0,0,0,.896);--fg2:rgba(0,0,0,.606);--fg3:rgba(0,0,0,.361);--accent:#005fb8;--accent-hover:#1a6ec0;--accent-press:#3f82c7;--on-accent:#fff;--surface:rgba(252,252,252,.9);--stroke:rgba(0,0,0,.0578);--hover:rgba(0,0,0,.0373);--press:rgba(0,0,0,.0241);--focus:#000;font:14px/20px "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;letter-spacing:normal;text-transform:none;text-align:left;color:var(--fg)}@media (prefers-color-scheme:dark){:host{--fg:#fff;--fg2:rgba(255,255,255,.786);--fg3:rgba(255,255,255,.363);--accent:#60cdff;--accent-hover:#5ab9e8;--accent-press:#52a6cf;--on-accent:#000;--surface:rgba(44,44,44,.92);--stroke:rgba(255,255,255,.0837);--hover:rgba(255,255,255,.0605);--press:rgba(255,255,255,.0419);--focus:#fff}}button{font:inherit;color:inherit;margin:0;cursor:default}button:focus-visible{outline:2px solid var(--focus);outline-offset:1px}svg{flex:none}.bar,.chooser{background:var(--surface);-webkit-backdrop-filter:blur(30px) saturate(125%);backdrop-filter:blur(30px) saturate(125%);border:1px solid var(--stroke);border-radius:8px;box-shadow:0 8px 16px rgba(0,0,0,.14),0 0 2px rgba(0,0,0,.12)}.bar{display:flex;align-items:center;gap:2px;padding:3px}.download{display:flex;align-items:center;gap:8px;height:32px;padding:0 10px 0 11px;border:0;border-radius:4px;background:var(--accent);color:var(--on-accent);font-weight:600;box-shadow:inset 0 -1px 0 rgba(0,0,0,.2)}.download svg{width:16px;height:16px}.download .chev{width:12px;height:12px;transition:transform 167ms cubic-bezier(0,0,0,1)}.download[aria-expanded=true] .chev{transform:rotate(180deg)}.download:hover{background:var(--accent-hover)}.download:active{background:var(--accent-press);box-shadow:none}.download:disabled{background:var(--hover);color:var(--fg3);box-shadow:none}.dismiss{display:grid;place-items:center;width:32px;height:32px;padding:0;border:0;border-radius:4px;background:transparent;color:var(--fg2)}.dismiss svg{width:12px;height:12px}.dismiss:hover{background:var(--hover);color:var(--fg)}.dismiss:active{background:var(--press)}.chooser{position:fixed;box-sizing:border-box;width:min(410px,calc(100vw - 10px));max-height:min(330px,55vh);overflow:auto;padding:4px;scrollbar-width:thin;scrollbar-color:var(--fg3) transparent;animation:open 167ms cubic-bezier(0,0,0,1)}@keyframes open{from{opacity:0;transform:translateY(-6px)}}.chooser p{margin:6px 12px 8px;font-size:12px;line-height:16px;color:var(--fg2)}.row{display:block;width:100%;padding:6px 12px;border:0;border-radius:4px;background:transparent;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.row:hover:not(:disabled),.row:focus-visible{background:var(--hover)}.row:focus-visible{outline-offset:-2px}.row:active:not(:disabled){background:var(--press);color:var(--fg2)}.row:disabled{color:var(--fg3)}@media (prefers-reduced-motion:reduce){.chooser{animation:none}.download .chev{transition:none}}@media (forced-colors:active){.bar,.chooser{border-color:CanvasText}.download{border:1px solid ButtonText}}</style><div class="bar"><button class="download" type="button"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5v8M4.5 7.5 8 11l3.5-3.5M3 13.5h10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Download this video</span><svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button class="dismiss" type="button" title="Hide this download panel" aria-label="Hide this download panel"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>';
+      shadow.innerHTML = '<style>:host{--fg:rgba(0,0,0,.896);--fg2:rgba(0,0,0,.606);--fg3:rgba(0,0,0,.361);--accent:var(--win-accent-light,#005fb8);--accent-hover:color-mix(in srgb,var(--accent) 90%,transparent);--accent-press:color-mix(in srgb,var(--accent) 80%,transparent);--on-accent:var(--win-on-accent-light,#fff);--surface:rgba(252,252,252,.9);--stroke:rgba(0,0,0,.0578);--hover:rgba(0,0,0,.0373);--press:rgba(0,0,0,.0241);--focus:#000;font:14px/20px "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;letter-spacing:normal;text-transform:none;text-align:left;color:var(--fg)}@media (prefers-color-scheme:dark){:host{--fg:#fff;--fg2:rgba(255,255,255,.786);--fg3:rgba(255,255,255,.363);--accent:var(--win-accent-dark,#60cdff);--on-accent:var(--win-on-accent-dark,#000);--surface:rgba(44,44,44,.92);--stroke:rgba(255,255,255,.0837);--hover:rgba(255,255,255,.0605);--press:rgba(255,255,255,.0419);--focus:#fff}}button{font:inherit;color:inherit;margin:0;cursor:default}button:focus-visible{outline:2px solid var(--focus);outline-offset:1px}svg{flex:none}.bar,.chooser{background:var(--surface);-webkit-backdrop-filter:blur(30px) saturate(125%);backdrop-filter:blur(30px) saturate(125%);border:1px solid var(--stroke);border-radius:8px;box-shadow:0 8px 16px rgba(0,0,0,.14),0 0 2px rgba(0,0,0,.12)}.bar{display:flex;align-items:center;gap:2px;padding:3px}.download{display:flex;align-items:center;gap:8px;height:32px;padding:0 10px 0 11px;border:0;border-radius:4px;background:var(--accent);color:var(--on-accent);font-weight:600;box-shadow:inset 0 -1px 0 rgba(0,0,0,.2)}.download svg{width:16px;height:16px}.download .chev{width:12px;height:12px;transition:transform 167ms cubic-bezier(0,0,0,1)}.download[aria-expanded=true] .chev{transform:rotate(180deg)}.download:hover{background:var(--accent-hover)}.download:active{background:var(--accent-press);box-shadow:none}.download:disabled{background:var(--hover);color:var(--fg3);box-shadow:none}.dismiss{display:grid;place-items:center;width:32px;height:32px;padding:0;border:0;border-radius:4px;background:transparent;color:var(--fg2)}.dismiss svg{width:12px;height:12px}.dismiss:hover{background:var(--hover);color:var(--fg)}.dismiss:active{background:var(--press)}.chooser{position:fixed;box-sizing:border-box;width:min(410px,calc(100vw - 10px));max-height:min(330px,55vh);overflow:auto;padding:4px;scrollbar-width:thin;scrollbar-color:var(--fg3) transparent;animation:open 167ms cubic-bezier(0,0,0,1)}@keyframes open{from{opacity:0;transform:translateY(-6px)}}.chooser p{margin:6px 12px 8px;font-size:12px;line-height:16px;color:var(--fg2)}.row{display:block;width:100%;padding:6px 12px;border:0;border-radius:4px;background:transparent;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.row:hover:not(:disabled),.row:focus-visible{background:var(--hover)}.row:focus-visible{outline-offset:-2px}.row:active:not(:disabled){background:var(--press);color:var(--fg2)}.row:disabled{color:var(--fg3)}@media (prefers-reduced-motion:reduce){.chooser{animation:none}.download .chev{transition:none}}@media (forced-colors:active){.bar,.chooser{border-color:CanvasText}.download{border:1px solid ButtonText}}</style><div class="bar"><button class="download" type="button"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5v8M4.5 7.5 8 11l3.5-3.5M3 13.5h10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Download this video</span><svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button class="dismiss" type="button" title="Hide this download panel" aria-label="Hide this download panel"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>';
       const button = shadow.querySelector('.download');
       const dismiss = shadow.querySelector('.dismiss');
       const record = {video, host, shadow, button, dismissed:false, identity:mediaIdentity(video)}; records.add(record);
@@ -190,5 +216,7 @@
     return true;
   }
   api.runtime.onMessage.addListener(onMessage);
+  api.storage?.onChanged?.addListener?.(onStorageChange);
+  try{api.storage?.local?.get?.('accent')?.then(data=>{if(!stopped)setAccent(data?.accent);},()=>{});}catch{}
   scan();
 })();

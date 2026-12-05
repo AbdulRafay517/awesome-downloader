@@ -69,6 +69,7 @@ test('uncovered browser entry scripts parse', () => {
   const files = [
     'extension/menu-behavior.js',
     'extension/content.js',
+    'extension/popup.js',
     'extension/youtube-page.js',
     'extension/youtube-relay.js',
   ];

@@ -5,6 +5,7 @@ using System.Text.Json.Nodes;
 using AwesomeDownloader.Core.Backend;
 using AwesomeDownloader.Core.Tests.Backend;
 using AwesomeDownloader.NativeMessaging;
+using Microsoft.Win32;
 
 namespace AwesomeDownloader.Core.Tests;
 
@@ -270,5 +271,37 @@ public sealed class NativeHostTests : IDisposable
         var error = (string?)Assert.Single(NativeHost.Decode(new MemoryStream(output.ToArray())))["error"];
         Assert.DoesNotContain(_root, error);
         Assert.DoesNotContain(":\\", error);
+    }
+
+    [Fact]
+    public void AccentActionReadsPaletteAndFallsBackToDwm()
+    {
+        Same("""{"action":"accent"}""", Sanitize("""{"action":"accent","extra":"ignored"}"""));
+        var testRoot = $@"Software\AwesomeDownloaderTest-{Guid.NewGuid():N}";
+        try
+        {
+            Assert.Null(NativeHost.ReadWindowsAccent(testRoot));
+            using (var dwm = Registry.CurrentUser.CreateSubKey($@"{testRoot}\Microsoft\Windows\DWM"))
+                dwm.SetValue("AccentColor", unchecked((int)0xff0000f0), RegistryValueKind.DWord);
+            Assert.Equal(("#f00000", "#f00000"), NativeHost.ReadWindowsAccent(testRoot));
+
+            var palette = new byte[32];
+            // Index 1 (AccentLight2) = #ff6748, Index 4 (AccentDark1) = #cf0000.
+            palette[4] = 0xff; palette[5] = 0x67; palette[6] = 0x48;
+            palette[16] = 0xcf; palette[17] = 0x00; palette[18] = 0x00;
+            using (var accent = Registry.CurrentUser.CreateSubKey($@"{testRoot}\Microsoft\Windows\CurrentVersion\Explorer\Accent"))
+                accent.SetValue("AccentPalette", palette, RegistryValueKind.Binary);
+            Assert.Equal(("#cf0000", "#ff6748"), NativeHost.ReadWindowsAccent(testRoot));
+        }
+        finally { Registry.CurrentUser.DeleteSubKeyTree(testRoot, throwOnMissingSubKey: false); }
+    }
+
+    [Fact]
+    public async Task AccentActionSucceedsWithoutBridgeOrDesktopLaunch()
+    {
+        var output = new MemoryStream();
+        await NativeHost.RunAsync(new MemoryStream(Frame("""{"action":"accent"}""")), output, Path.Combine(_root, "missing", "bridge.json"), _root);
+        var reply = Assert.Single(NativeHost.Decode(new MemoryStream(output.ToArray())));
+        Assert.Equal(true, (bool?)reply["ok"]);
     }
 }

@@ -10,6 +10,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using System.Threading.Channels;
+using Microsoft.Win32;
 
 namespace AwesomeDownloader.NativeMessaging;
 
@@ -63,6 +64,7 @@ public static partial class NativeHost
     public static JsonObject SanitizeRequest(JsonObject message)
     {
         var action = AsString(Get(message, "action"));
+        if (action == "accent") return new JsonObject { ["action"] = "accent" };
         if (action is not ("download" or "formats")) throw Invalid("Unsupported native action.");
         var url = ValidateUrl(Get(message, "url"));
         if (action == "formats")
@@ -320,11 +322,41 @@ public static partial class NativeHost
         await worker;
     }
 
+    // WinUI 3 Fluent accent tokens: AccentDark1 (palette index 4) for light mode, AccentLight2 (index 1) for dark mode.
+    public static (string Light, string Dark)? ReadWindowsAccent(string softwareRoot = "Software")
+    {
+        try
+        {
+            using var accentKey = Registry.CurrentUser.OpenSubKey($@"{softwareRoot}\Microsoft\Windows\CurrentVersion\Explorer\Accent");
+            if (accentKey?.GetValue("AccentPalette") is byte[] { Length: >= 20 } palette)
+                return ($"#{palette[16]:x2}{palette[17]:x2}{palette[18]:x2}", $"#{palette[4]:x2}{palette[5]:x2}{palette[6]:x2}");
+            using var dwmKey = Registry.CurrentUser.OpenSubKey($@"{softwareRoot}\Microsoft\Windows\DWM");
+            if (dwmKey?.GetValue("AccentColor") is int abgr)
+            {
+                var u = unchecked((uint)abgr);
+                var hex = $"#{u & 0xff:x2}{(u >> 8) & 0xff:x2}{(u >> 16) & 0xff:x2}";
+                return (hex, hex);
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException) { }
+        return null;
+    }
+
     private static async Task<byte[]> HandleAsync(JsonObject message, string? configPath, string launchConfigDir)
     {
         try
         {
             var payload = SanitizeRequest(message);
+            if (AsString(Get(payload, "action")) == "accent")
+            {
+                var reply = new JsonObject { ["ok"] = true };
+                if (ReadWindowsAccent() is { } accent)
+                {
+                    reply["light"] = accent.Light;
+                    reply["dark"] = accent.Dark;
+                }
+                return Encode(reply);
+            }
             var result = await TrySubmitAsync(payload, configPath);
             if (result is null)
             {

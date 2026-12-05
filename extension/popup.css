@@ -1,13 +1,13 @@
 :root{
   --fg:rgba(0,0,0,.896);--fg2:rgba(0,0,0,.606);
   --base:#f3f3f3;--card:rgba(255,255,255,.7);--stroke:rgba(0,0,0,.0578);
-  --accent:#005fb8;--success:#0f7b0f;
+  --accent:var(--win-accent-light,#005fb8);--success:#0f7b0f;
 }
 @media (prefers-color-scheme:dark){
   :root{
     --fg:#fff;--fg2:rgba(255,255,255,.786);
     --base:#202020;--card:rgba(255,255,255,.0512);--stroke:rgba(0,0,0,.1);
-    --accent:#60cdff;--success:#6ccb5f;
+    --accent:var(--win-accent-dark,#60cdff);--success:#6ccb5f;
   }
 }
 *{box-sizing:border-box}

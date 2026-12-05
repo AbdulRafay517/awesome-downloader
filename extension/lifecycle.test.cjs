@@ -4,15 +4,16 @@ const vm=require('node:vm');
 const fs=require('node:fs');
 const path=require('node:path');
 
-function harness(file,mode){
-  const events=new Map(),observers=[],intersections=[],hosts=[],callbacks=new Set(),messages=[];
+function harness(file,mode,{initialAccent}={}){
+  const events=new Map(),observers=[],intersections=[],hosts=[],callbacks=new Set(),storageListeners=new Set(),messages=[];
   let calls=0,id='test-extension',removed=0,document;
   const runtime={get id(){return id;},sendMessage(message){calls++;messages.push(message);if(mode==='throw')throw new Error('Extension context invalidated.');if(mode==='reject')return Promise.reject(new Error('Extension context invalidated.'));if(message.action==='listForFrame')return Promise.resolve({ok:true,items:[{url:'https://example.test/video.mp4',quality:'720p',format:'MP4',audioState:'Audio'},{url:'https://example.test/video-low.mp4',quality:'480p',format:'MP4',audioState:'Audio'},{url:'https://example.test/video-private.mp4',quality:'Private',format:'MP4',audioState:'Audio',unsupported:true,reason:'Expired https://cdn.example.test/video?signature=secret'}]});return Promise.resolve({ok:true});},onMessage:{addListener(fn){callbacks.add(fn);},removeListener(fn){callbacks.delete(fn);}}};
+  const storage={local:{get(){return Promise.resolve(initialAccent?{accent:initialAccent}:{});}},onChanged:{addListener(fn){storageListeners.add(fn);},removeListener(fn){storageListeners.delete(fn);}}};
   const addEventListener=(name,fn,options={})=>{events.set(name,fn);options.signal?.addEventListener('abort',()=>events.delete(name));};
   class Observer{constructor(fn){this.fn=fn;observers.push(this);}observe(){}unobserve(){}disconnect(){this.disconnected=true;}}
   class Intersection extends Observer{constructor(fn){super(fn);intersections.push(this);}emit(target,intersectionRect,isIntersecting=true){this.fn([{target,intersectionRect,isIntersecting}]);}}
   class Element{
-    constructor(tag){this.tagName=tag.toUpperCase();this.style={};this.children=[];this.listeners={};this.attributes={};this.disabled=false;}
+    constructor(tag){this.tagName=tag.toUpperCase();const vars={};this.style={vars,setProperty(name,value){vars[name]=value;}};this.children=[];this.listeners={};this.attributes={};this.disabled=false;}
     addEventListener(name,fn){this.listeners[name]=fn;}
     setAttribute(name,value){this.attributes[name]=String(value);}
     getAttribute(name){return this.attributes[name];}
@@ -29,9 +30,9 @@ function harness(file,mode){
   document={title:'Video',activeElement:null,documentElement:{appendChild(host){host.parentNode=this;}},querySelectorAll(selector){return selector==='video'?[video]:[];},addEventListener,
     createElement(tag){const element=new Element(tag);if(tag==='div'&&!hosts.length)hosts.push(element);return element;}};
   const location={href:'https://www.youtube.com/watch?v=wLdZWyLOJCI',origin:'https://www.youtube.com',hostname:'www.youtube.com'};
-  const context={chrome:{runtime},document,location,window:{},URL,AbortController,ResizeObserver:Observer,IntersectionObserver:Intersection,MutationObserver:Observer,addEventListener,removeEventListener(name){events.delete(name);},requestAnimationFrame(){return 1;},cancelAnimationFrame(){},setTimeout,clearTimeout,dispatchEvent(){},Event,innerHeight:800,innerWidth:1200,mediaChoices:items=>items,awesomeMenuResult:(response,handlers)=>response?.ok===false?handlers.rejected(response.error):handlers.accepted()};
+  const context={chrome:{runtime,storage},document,location,window:{},URL,AbortController,ResizeObserver:Observer,IntersectionObserver:Intersection,MutationObserver:Observer,addEventListener,removeEventListener(name){events.delete(name);},requestAnimationFrame(){return 1;},cancelAnimationFrame(){},setTimeout,clearTimeout,dispatchEvent(){},Event,innerHeight:800,innerWidth:1200,mediaChoices:items=>items,awesomeMenuResult:(response,handlers)=>response?.ok===false?handlers.rejected(response.error):handlers.accepted()};
   vm.runInNewContext(fs.readFileSync(path.join(__dirname,file),'utf8'),context);
-  return {context,events,observers,intersections,callbacks,hosts,video,messages,get calls(){return calls;},get removed(){return removed;},invalidate(){id=undefined;}};
+  return {context,events,observers,intersections,callbacks,storageListeners,hosts,video,messages,get calls(){return calls;},get removed(){return removed;},invalidate(){id=undefined;}};
 }
 for(const mode of ['throw','reject']){
   test(`content script cleans up after ${mode} from invalidated messaging`,async()=>{
@@ -99,4 +100,19 @@ test('format choices support arrow navigation and Escape restores button focus',
   h.events.get('keydown')({key:'Escape'});
   assert.equal(host.shadow.chooser,undefined);assert.equal(h.context.document.activeElement,button);
   assert.equal(button.getAttribute('aria-expanded'),'false');
+});
+
+test('video bar adapts to Windows accent color and updates live on storage changes',async()=>{
+  const h=harness('content.js','success',{initialAccent:{light:'#cf0000',dark:'#ff6748'}});
+  await new Promise(resolve=>setImmediate(resolve));
+  const vars=h.hosts[0].style.vars;
+  assert.equal(vars['--win-accent-light'],'#cf0000');
+  assert.equal(vars['--win-accent-dark'],'#ff6748');
+  assert.equal(vars['--win-on-accent-light'],'#fff');
+  assert.equal(vars['--win-on-accent-dark'],'#000');
+  for(const fn of h.storageListeners)fn({accent:{newValue:{light:'#ffb900',dark:'#ffe066'}}},'local');
+  assert.equal(vars['--win-accent-light'],'#ffb900');
+  assert.equal(vars['--win-on-accent-light'],'#000');
+  h.invalidate();h.events.get('resize')();
+  assert.equal(h.storageListeners.size,0);
 });
