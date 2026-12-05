@@ -4,6 +4,15 @@ All notable changes to this fork are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.2.2] - 2026-12-05
+
+### Added
+- The browser extension now automatically intercepts HTTP(S) browser downloads and
+  forwards them to Awesome Downloader (with captured cookies/headers and automatic
+  fallback to the browser if the desktop app is unavailable).
+- Added an **Intercept browser downloads** toggle in the extension popup so you
+  can pause automatic interception anytime.
+
 ## [0.2.1] - 2026-12-05
 
 ### Changed
@@ -48,5 +57,6 @@ show "Unknown publisher", and SmartScreen may warn on first run.
   a failed update-installer start is explained, and the install-folder guard also applies to upgrades.
 - Fixed a timing race in the scheduled-download test (#9).
 
+[0.2.2]: https://github.com/AbdulRafay517/awesome-downloader/releases/tag/v0.2.2
 [0.2.1]: https://github.com/AbdulRafay517/awesome-downloader/releases/tag/v0.2.1
 [0.2.0]: https://github.com/AbdulRafay517/awesome-downloader/releases/tag/v0.2.0
