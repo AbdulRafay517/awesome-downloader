@@ -5,6 +5,7 @@
   const HEX_COLOR = /^#[0-9a-f]{6}$/i;
   let accent = null;
   let pending = false;
+  let tabFullscreen = false;
   let stopped = false, scanFrame, mutationObserver, scrollTimer, scrolling=false;
   const listeners = new AbortController();
   function onAccent(hex) {
@@ -171,13 +172,10 @@
     for (const record of records) {
       if (!record.video.isConnected) { resizeObserver.unobserve(record.video); intersectionObserver.unobserve(record.video); record.sourceObserver.disconnect(); record.host.remove(); records.delete(record); continue; }
       const identity=mediaIdentity(record.video);if(identity!==record.identity){record.identity=identity;record.dismissed=false;closeChooser(record);}
-      const fullscreen=document.fullscreenElement;
-      const parent=fullscreen && fullscreen !== record.video && fullscreen.contains(record.video) ? fullscreen : document.documentElement;
-      if(record.host.parentNode !== parent) parent.appendChild(record.host);
       const rect = record.video.getBoundingClientRect(),intersection=record.intersection;
       const clipped=intersection?.intersectionRect;
       const visibleRect=clipped&&intersection.isIntersecting?clipped:rect;
-      const visible = !scrolling && !record.dismissed && (!intersection||intersection.isIntersecting) && visibleRect.width > 100 && visibleRect.height > 60 && visibleRect.bottom > 0 && visibleRect.top < innerHeight && visibleRect.right > 0 && visibleRect.left < innerWidth;
+      const visible = !document.fullscreenElement && !tabFullscreen && !scrolling && !record.dismissed && (!intersection||intersection.isIntersecting) && visibleRect.width > 100 && visibleRect.height > 60 && visibleRect.bottom > 0 && visibleRect.top < innerHeight && visibleRect.right > 0 && visibleRect.left < innerWidth;
       record.host.style.display = visible ? 'block' : 'none';
       if(!visible){closeChooser(record);continue;}
       const width = record.host.offsetWidth || 180, height = record.host.offsetHeight || 40;
@@ -208,8 +206,15 @@
     scrolling=true;closeChoosers();clearTimeout(scrollTimer);
     scrollTimer=setTimeout(()=>{scrolling=false;position();},140);
   }
-  addEventListener('scroll', onScroll, {capture:true,signal:listeners.signal}); addEventListener('resize', position, {signal:listeners.signal});addEventListener('popstate',position,{signal:listeners.signal});addEventListener('hashchange',position,{signal:listeners.signal}); document.addEventListener('fullscreenchange',position,{signal:listeners.signal});document.addEventListener('yt-navigate-finish',position,{signal:listeners.signal});
+  addEventListener('scroll', onScroll, {capture:true,signal:listeners.signal}); addEventListener('resize', position, {signal:listeners.signal});addEventListener('popstate',position,{signal:listeners.signal});addEventListener('hashchange',position,{signal:listeners.signal}); document.addEventListener('fullscreenchange',onFullscreenChange,{signal:listeners.signal});document.addEventListener('yt-navigate-finish',position,{signal:listeners.signal});
+  // An iframe is not told when an enclosing page makes the element around it fullscreen. The top document always knows, so
+  // it tells the other frames through the background. F11 fires no fullscreenchange.
+  function onFullscreenChange() {
+    position();
+    if(globalThis.top===globalThis.window)send({action:'fullscreen',on:!!document.fullscreenElement}).catch(()=>{});
+  }
   function onMessage(message, sender, respond) {
+    if (message.action === 'fullscreen' && sender.id === api.runtime.id) { tabFullscreen=message.on;position();return; }
     if (!connected() || sender.id !== api.runtime.id || message.action !== 'collectLinks') return;
     const items = Array.from(document.querySelectorAll('a[href]')).slice(0, 1000).map(a => ({url:direct(a.href), title:a.textContent.trim()})).filter(item => item.url);
     send({action:'remember', items:items.slice(0, 100)}).then(respond,error=>{try{respond({ok:false,error:error.message});}catch{}}).catch(()=>{});
