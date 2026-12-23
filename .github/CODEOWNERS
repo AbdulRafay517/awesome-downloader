@@ -1,9 +1,2 @@
-# Security-sensitive changes require the repository owner's review.
-/.github/ @Ahmadkhattak1
-/package.json @Ahmadkhattak1
-/package-lock.json @Ahmadkhattak1
-/tests/ @Ahmadkhattak1
-/integration/ @Ahmadkhattak1
-/app/ @Ahmadkhattak1
-/extension/ @Ahmadkhattak1
-/build/ @Ahmadkhattak1
+# Every change needs the repository owner's review.
+* @AbdulRafay517
