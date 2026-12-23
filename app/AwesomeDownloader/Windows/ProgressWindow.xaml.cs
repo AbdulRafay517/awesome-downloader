@@ -41,7 +41,6 @@ public sealed partial class ProgressWindow : Window
         _toastTimer.Tick += (_, _) => Toast.IsOpen = false;
         if (d.NeedsReview) WindowSizing.Apply(this, 565, 365, 540, 330);
         else if (Format.StatusOf(d) == "completed") WindowSizing.Apply(this, 480, 280, 470, 270);
-        else WindowSizing.Apply(this, 565, 485, 540, 440);
         AppWindow.Closing += OnClosing;
         App.Current.SnapshotChanged += OnSnapshot;
         Closed += (_, _) =>
@@ -86,9 +85,12 @@ public sealed partial class ProgressWindow : Window
         var mode = d.NeedsReview ? Mode.Review : status == "completed" ? Mode.Complete : Mode.Details;
         if (mode != _mode)
         {
-            if (_mode == Mode.Review && mode == Mode.Details) WindowSizing.Apply(this, 565, 485, 540, 440);
             if (mode == Mode.Review) FillReview(d);
-            if (mode == Mode.Details) FillDetailForms();
+            if (mode == Mode.Details)
+            {
+                FillDetailForms();
+                ShowConnectionDetails(Settings?.HideProgressDetails != true, _expanded.Width);
+            }
             _mode = mode;
             ReviewPanel.Visibility = mode == Mode.Review ? Visibility.Visible : Visibility.Collapsed;
             DetailsPanel.Visibility = mode == Mode.Details ? Visibility.Visible : Visibility.Collapsed;
@@ -301,20 +303,22 @@ public sealed partial class ProgressWindow : Window
         }
     });
 
-    private void OnToggleDetails(object sender, RoutedEventArgs e)
+    private void OnToggleDetails(object sender, RoutedEventArgs e) => Guard(async () =>
     {
-        var collapse = ConnectionDetails.Visibility == Visibility.Visible;
-        ConnectionDetails.Visibility = collapse ? Visibility.Collapsed : Visibility.Visible;
-        ToggleDetails.Content = collapse ? ">> Show details" : "<< Hide details";
-        // main.cjs resizeProgress.
+        var hide = ConnectionDetails.Visibility == Visibility.Visible;
         var (width, height) = WindowSizing.SizeDip(this);
-        if (!collapse)
-        {
-            WindowSizing.Apply(this, (int)Math.Max(540, _expanded.Width), (int)Math.Max(440, _expanded.Height), 540, 440);
-            return;
-        }
-        if (height > 360) _expanded = (width, height);
-        WindowSizing.Apply(this, (int)Math.Max(540, width), 340, 540, 325);
+        if (hide && height > 360) _expanded = (width, height);
+        ShowConnectionDetails(!hide, hide ? width : _expanded.Width);
+        await App.Current.Backend.CallAsync("settings", new { hideProgressDetails = hide });
+    });
+
+    // main.cjs resizeProgress.
+    private void ShowConnectionDetails(bool show, double width)
+    {
+        ConnectionDetails.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        ToggleDetails.Content = show ? "<< Hide details" : ">> Show details";
+        if (show) WindowSizing.Apply(this, (int)Math.Max(540, width), (int)Math.Max(440, _expanded.Height), 540, 440);
+        else WindowSizing.Apply(this, (int)Math.Max(540, width), 340, 540, 325);
     }
 
     private void OnResume(object sender, RoutedEventArgs e) =>
@@ -330,7 +334,13 @@ public sealed partial class ProgressWindow : Window
     {
         if (_busy || Latest is not { } d) return;
         _busy = true;
-        try { await MainWindow.RunAction(d, action(d)); }
+        // Every button on the completion dialog finishes with it; a failed action keeps it open to show the error.
+        var dismiss = _mode == Mode.Complete;
+        try
+        {
+            await MainWindow.RunAction(d, action(d));
+            if (dismiss) CloseNow();
+        }
         finally
         {
             _busy = false;

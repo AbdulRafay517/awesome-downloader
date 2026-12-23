@@ -65,6 +65,7 @@ public sealed class EngineSettings
     public bool RevealOnComplete { get; set; }
     public bool ConfirmBrowserDownloads { get; set; } = true;
     public bool HideCompletionDialog { get; set; }
+    public bool HideProgressDetails { get; set; }
     public bool StartWithWindows { get; set; } = true;
 
     public static EngineSettings Defaults(string downloadDirectory) => new() { DefaultDirectory = downloadDirectory };
@@ -73,7 +74,8 @@ public sealed class EngineSettings
     {
         DefaultDirectory = DefaultDirectory, MaxConcurrent = MaxConcurrent, Connections = Connections, SpeedLimitKbps = SpeedLimitKbps,
         CategoryDirectories = new(CategoryDirectories), NotifyOnComplete = NotifyOnComplete, RevealOnComplete = RevealOnComplete,
-        ConfirmBrowserDownloads = ConfirmBrowserDownloads, HideCompletionDialog = HideCompletionDialog, StartWithWindows = StartWithWindows
+        ConfirmBrowserDownloads = ConfirmBrowserDownloads, HideCompletionDialog = HideCompletionDialog, StartWithWindows = StartWithWindows,
+        HideProgressDetails = HideProgressDetails
     };
 
     public static EngineSettings Validate(EngineSettings current, JsonElement patch)
@@ -106,6 +108,7 @@ public sealed class EngineSettings
         next.RevealOnComplete = Flag(patch, "revealOnComplete") ?? next.RevealOnComplete;
         next.ConfirmBrowserDownloads = Flag(patch, "confirmBrowserDownloads") ?? next.ConfirmBrowserDownloads;
         next.HideCompletionDialog = Flag(patch, "hideCompletionDialog") ?? next.HideCompletionDialog;
+        next.HideProgressDetails = Flag(patch, "hideProgressDetails") ?? next.HideProgressDetails;
         next.StartWithWindows = Flag(patch, "startWithWindows") ?? next.StartWithWindows;
         return next;
     }

@@ -16,7 +16,7 @@ public sealed record ConnectionProgress(long Start, long? End, long Downloaded, 
 public sealed record Settings(
     string DefaultDirectory, int MaxConcurrent, int Connections, int SpeedLimitKbps,
     IReadOnlyDictionary<string, string> CategoryDirectories, bool NotifyOnComplete, bool RevealOnComplete,
-    bool ConfirmBrowserDownloads, bool StartWithWindows, bool HideCompletionDialog);
+    bool ConfirmBrowserDownloads, bool StartWithWindows, bool HideCompletionDialog, bool HideProgressDetails = false);
 
 public sealed record Integration(
     int? Port, IReadOnlyList<BrowserInfo> Browsers, string? ConnectionError, string ExtensionPath,
