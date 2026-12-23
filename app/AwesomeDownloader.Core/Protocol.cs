@@ -29,3 +29,18 @@ public sealed record BrowserInfo(
 public sealed record CompletedDownload(string Id, string? Filename, string? Path);
 
 public sealed record SidecarError(string Title, string Message);
+
+public sealed record TorrentInfo(
+    string Id, string Name, string? Magnet, string Directory, string? Path, string Category, string Status,
+    long Size, long Downloaded, long Uploaded, double DownSpeed, double UpSpeed, int Seeds, int Peers, double Ratio,
+    bool Sequential, string? Error, DateTimeOffset? CreatedAt, DateTimeOffset? CompletedAt, DateTimeOffset? ScheduledAt);
+
+public sealed record TorrentFileInfo(int Index, string Path, long Size, long Downloaded, string Priority);
+public sealed record TorrentPeerInfo(string Address, string Client, double Progress, double DownSpeed, double UpSpeed, bool Encrypted);
+public sealed record TorrentTrackerInfo(string Url, string Status, int Seeds, int Peers, DateTimeOffset? NextAnnounce, bool Editable);
+public sealed record TorrentDetails(string InfoHash, long TotalSize, double ActiveSeconds, bool Private,
+    IReadOnlyList<TorrentFileInfo> Files, IReadOnlyList<TorrentPeerInfo> Peers, IReadOnlyList<TorrentTrackerInfo> Trackers);
+public sealed record TorrentInspection(string Token, string Name, bool Ready, string Category, IReadOnlyList<TorrentFileInfo> Files);
+public sealed record TorrentSettings(
+    int MaxActive, int DownloadLimitKbps, int UploadLimitKbps, double StopRatio, int StopMinutes, int Port, bool PortForwarding,
+    bool Dht, bool PeerExchange, bool LocalDiscovery, string Encryption, string BlocklistPath, bool HandleLinks, bool OpenDownloadedTorrents);
