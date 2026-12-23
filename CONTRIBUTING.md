@@ -1,5 +1,7 @@
 # Contributing
 
+By taking part you agree to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
+
 Issues and pull requests are welcome. This is an early Windows preview, not a
 finished replacement for every commercial downloader feature.
 
@@ -10,26 +12,15 @@ maintainer before coding. Propose features outside the backlog for approval firs
 
 ## Development
 
-Use Windows x64 with the .NET 10 SDK, NSIS and Node.js 22 or newer with npm
-(`scripts/setup-windows.ps1` installs the SDK and NSIS). Fork this repository, clone
-your fork, and create a branch for one focused change.
+Fork this repository, create a branch from `main` for one focused change, and set up
+your environment as described in the [development guide](docs/development.md). Before
+you open a pull request, run:
 
 ```powershell
-npm ci
 npm test
 dotnet test app/AwesomeDownloader.slnx
-./scripts/fetch-tools.ps1
-dotnet publish app/AwesomeDownloader.NativeHost -c Release -o integration
-dotnet run --project app/AwesomeDownloader
+dotnet build app/AwesomeDownloader
 ```
-
-`fetch-tools.ps1` downloads the pinned FFmpeg, Deno and yt-dlp builds (yt-dlp handles
-every YouTube download). The `dotnet publish` line builds `integration\native-host.exe`,
-which browser registration needs; it is a NativeAOT build, so it needs the Visual Studio
-C++ build tools.
-
-Run `npm run package` for a local Windows installer. It does not publish a release.
-Review [release requirements](docs/RELEASING.md) before distributing binaries.
 
 ## Pull requests
 
@@ -38,6 +29,10 @@ Review [release requirements](docs/RELEASING.md) before distributing binaries.
   for partial work and parent goals. Keep each PR focused and wait for prerequisite
   changes to merge and pass validation before merging dependent work.
 - Explain the problem, the change, and how you tested it.
+- Add a line under `## [Unreleased]` in [CHANGELOG.md](CHANGELOG.md) for any
+  user-visible change.
+- Start commit messages with a type and optional scope, such as
+  `fix(extension): …`, `feat(app): …` or `docs: …`, and explain why in the body.
 - Add regressions for parsing, transfers, authentication, and lifecycle changes.
 - Preserve the compact Windows layout and keyboard accessibility.
 - Distinguish local fixture tests from live-browser verification.

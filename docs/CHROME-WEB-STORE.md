@@ -15,13 +15,14 @@ Awesome Downloader desktop app.
 
 Awesome Downloader Integration connects supported web pages to the Awesome
 Downloader desktop application. It detects direct media and file downloads,
-shows available qualities near supported video players, and sends only the
-option you choose to the desktop app.
+shows available qualities near supported video players, and hands the downloads
+you start to the desktop app.
 
 - Choose a detected video or audio quality from the page.
 - Send links, video, and audio from the right-click menu.
-- Leave normal browser downloads in the browser; send a link to Awesome
-  Downloader only when you choose one of the extension's download actions.
+- Send file downloads you start in the browser to Awesome Downloader
+  automatically. Turn this off in the extension's popup to keep them in the
+  browser.
 - Keep detection and download history on your computer; no project analytics or
   advertising service receives your browsing activity.
 
@@ -38,16 +39,18 @@ https://github.com/Ahmadkhattak1/awesome-downloader/blob/main/PRIVACY.md
 ## Single purpose
 
 Detect downloadable media and file links on the page the user is viewing and,
-after the user chooses an item, transfer that download to the locally installed
+when the user chooses an item or starts a file download, transfer that download to the locally installed
 Awesome Downloader desktop application.
 
 ## Permission justifications
 
-- **nativeMessaging:** Sends a user-selected download and the request context
+- **nativeMessaging:** Sends a download the user selects or starts and the request context
   required to retrieve it to the local desktop application. No remote project
   server receives this message.
-- **storage:** Keeps the latest local error and bounded per-tab media candidates
-  for the current browser session.
+- **storage:** Keeps the latest local error, the interception setting, the Windows
+  accent color, and per-tab media candidates for the current browser session.
+- **downloads:** Detects file downloads the user starts, hands them to the desktop
+  app, and cancels the browser's copy once the app accepts it.
 - **contextMenus:** Adds “Download with Awesome Downloader” actions for links,
   video, audio, and the current page.
 - **webRequest:** Observes media responses and captures only the request context
@@ -60,7 +63,7 @@ Awesome Downloader desktop application.
 
 Disclose **Web history**, **Website content**, and **Authentication information**.
 Explain that these categories are processed locally only to detect media and
-complete a download explicitly selected by the user. They are sent only through
+complete a download the user selects or starts. They are sent only through
 native messaging to the user's local desktop app and are not collected by the
 developer, sold, used for advertising, or used for purposes unrelated to the
 extension's single purpose.
