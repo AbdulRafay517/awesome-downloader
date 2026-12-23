@@ -1,12 +1,20 @@
 using System.Collections.ObjectModel;
 using AwesomeDownloader.Core;
 using Microsoft.UI.Dispatching;
+using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.Windows.Storage.Pickers;
 
 namespace AwesomeDownloader;
+
+// ProtectedCursor can be set only from a subclass, and Thumb is sealed.
+public sealed partial class ResizeCursorPanel : Grid
+{
+    public ResizeCursorPanel() => ProtectedCursor = InputSystemCursor.Create(InputSystemCursorShape.SizeWestEast);
+}
 
 public sealed partial class MainWindow : Window
 {
@@ -184,6 +192,19 @@ public sealed partial class MainWindow : Window
         _category = category;
         Render();
     }
+
+    private void OnSidebarDrag(object sender, DragDeltaEventArgs e) => ResizeSidebar(e.HorizontalChange);
+
+    private void OnSidebarKey(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key is not (global::Windows.System.VirtualKey.Left or global::Windows.System.VirtualKey.Right)) return;
+        ResizeSidebar(e.Key == global::Windows.System.VirtualKey.Left ? -10 : 10);
+        e.Handled = true;
+    }
+
+    // ponytail: the width lasts until the app exits (closing only hides this window); add a setting if it must survive a restart.
+    private void ResizeSidebar(double change) =>
+        SidebarColumn.Width = new GridLength(Math.Clamp(SidebarColumn.ActualWidth + change, SidebarColumn.MinWidth, SidebarColumn.MaxWidth));
 
     private void OnSelectionChanged(object sender, SelectionChangedEventArgs e) => UpdateControls();
 

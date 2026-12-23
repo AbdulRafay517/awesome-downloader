@@ -4,6 +4,29 @@ All notable changes to this fork are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+## [0.3.0] - 2026-12-23
+
+### Added
+- The category sidebar in the main window can be resized by dragging its edge or
+  with the arrow keys.
+
+### Fixed
+- Intercepted downloads no longer also open the browser's own save prompt in
+  Chrome, Edge, Brave and Opera. The prompt appears only when the browser keeps
+  the download.
+- The in-page video bar is hidden while a video or player is fullscreen. A
+  fullscreen (F11) browser window still shows it.
+- The download progress window remembers whether details are shown or hidden.
+- **Open**, **Open with…** and **Open folder** now close the download complete
+  dialog.
+
+### Changed
+- The privacy policy now covers automatic interception, which has sent file
+  downloads from the browser to the app by default since 0.2.2.
+- New user and development guides replace the installation guide.
+
 ## [0.2.3] - 2026-12-05
 
 ### Fixed
@@ -66,7 +89,9 @@ show "Unknown publisher", and SmartScreen may warn on first run.
   a failed update-installer start is explained, and the install-folder guard also applies to upgrades.
 - Fixed a timing race in the scheduled-download test (#9).
 
-[0.2.3]: https://github.com/AbdulRafay517/awesome-downloader/releases/tag/v0.2.3
-[0.2.2]: https://github.com/AbdulRafay517/awesome-downloader/releases/tag/v0.2.2
-[0.2.1]: https://github.com/AbdulRafay517/awesome-downloader/releases/tag/v0.2.1
+[Unreleased]: https://github.com/AbdulRafay517/awesome-downloader/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/AbdulRafay517/awesome-downloader/compare/v0.2.3...v0.3.0
+[0.2.3]: https://github.com/AbdulRafay517/awesome-downloader/compare/v0.2.2...v0.2.3
+[0.2.2]: https://github.com/AbdulRafay517/awesome-downloader/compare/v0.2.1...v0.2.2
+[0.2.1]: https://github.com/AbdulRafay517/awesome-downloader/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/AbdulRafay517/awesome-downloader/releases/tag/v0.2.0

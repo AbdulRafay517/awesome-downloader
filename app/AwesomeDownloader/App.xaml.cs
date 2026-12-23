@@ -107,10 +107,6 @@ public partial class App : Application
             _progress[id] = window;
             window.Closed += (_, _) => _progress.Remove(id);
         }
-        else if (!d.NeedsReview && Format.StatusOf(d) != "completed" && WindowSizing.SizeDip(window).Height < 440)
-        {
-            WindowSizing.Apply(window, 565, 485, 540, 440);
-        }
         BringToFront(window);
         return Task.CompletedTask;
     }

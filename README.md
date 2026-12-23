@@ -1,93 +1,74 @@
-# Awesome Downloader
+<p align="center">
+  <img src="assets/app-icon.png" width="96" height="96" alt="Awesome Downloader icon">
+</p>
 
-A Windows download manager with a compact desktop interface and browser video
-buttons. Original open-source implementation; not affiliated with Internet
-Download Manager and not a complete feature-for-feature replacement.
+<h1 align="center">Awesome Downloader</h1>
 
-**Early preview:** Private/sign-in-required, DRM and live media are unsupported. Please report bugs
-without sharing session tokens or signed media links.
+<p align="center">
+  A Windows download manager that takes over browser downloads and saves web videos.
+</p>
 
-## Just want to use it?
+<p align="center">
+  <a href="https://github.com/AbdulRafay517/awesome-downloader/actions/workflows/test.yml"><img src="https://github.com/AbdulRafay517/awesome-downloader/actions/workflows/test.yml/badge.svg" alt="Windows tests"></a>
+  <a href="https://github.com/AbdulRafay517/awesome-downloader/releases/latest"><img src="https://img.shields.io/github/v/release/AbdulRafay517/awesome-downloader" alt="Latest release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/AbdulRafay517/awesome-downloader" alt="MIT license"></a>
+  <img src="https://img.shields.io/badge/platform-Windows%20x64-0078D4" alt="Windows x64">
+</p>
 
-Download **Awesome-Downloader-Setup.exe** from the project's
-[latest release](https://github.com/AbdulRafay517/awesome-downloader/releases/latest),
-then see the [installation and usage guide](docs/INSTALL.md). It is a normal
-Windows installer with Start-menu and
-desktop shortcuts. No GitHub account, Node.js, or developer tools are needed for
-the desktop app.
+---
 
-The installer is currently an unsigned preview. Browser video buttons require
-one manual "Load unpacked" setup; browser-store listings are not available.
+Start a download in your browser and Awesome Downloader picks it up: it splits the file across several connections, lets you pause and resume, and files it by category. Play a video and a **Download this video** button appears above the player.
+
+It is an original open-source project, inspired by Internet Download Manager but not affiliated with it, and not a feature-for-feature replacement. It is an early preview.
 
 ## Features
 
-- HTTP(S) downloads with parallel ranges where the server supports them.
-- Pause/resume for supported transfers, history, scheduling and speed limits.
-- Chrome, Edge, Brave, and Opera media detection and quality selection; selected video/audio tracks
-  are combined locally with FFmpeg.
-- Download File Info with save location, category, Download Later, Start and Cancel.
-- Separate progress and completion windows, duplicate-active-download prevention.
+- **Faster transfers.** Downloads use several connections at once when the server allows it, with pause, resume and a speed limit.
+- **Takes over browser downloads.** The extension hands file downloads to the app. If the app can't take one, your browser downloads it as usual.
+- **Saves web videos.** Choose a quality in Chrome, Edge, Brave or Opera. Separate video and audio tracks are joined on your PC with FFmpeg.
+- **Asks before it saves.** Set the name, folder and category, then start now or later.
+- **Schedules and queues.** Start a download at a set time, or run everything that is waiting.
+- **Feels native.** A WinUI 3 app that follows your Windows theme and stays in the tray.
+- **Local and private.** No account, no telemetry. History and settings stay on your PC.
 
-YouTube picks from the browser extension download natively over SABR, reusing the browser's
-session; when that session is missing or stops working, the same quality is downloaded with
-yt-dlp instead. This is not a promise of universal site support or
-DRM circumvention. The legacy manual watch-URL resolver also uses yt-dlp. Firefox YouTube capture has not reached parity.
+DRM-protected, private and live media are not supported, and not every site works. Only download content you are permitted to save.
 
-## Develop
+## Install
 
-On Windows x64 with the .NET 10 SDK, NSIS and Node.js 22+ (`scripts/setup-windows.ps1`
-installs the SDK and NSIS). Node.js is only needed for `npm test` (the extension and
-repository tests); the app and `scripts/package.ps1` do not use it:
+1. Download **`Awesome-Downloader-Setup.exe`** from the [latest release](https://github.com/AbdulRafay517/awesome-downloader/releases/latest).
+2. Run it. The app installs for your account only. Optional browser setup asks for administrator permission.
+   The installer is signed with a self-signed certificate, so Windows may show an unknown-publisher or SmartScreen warning.
+3. Open **Browser Integration** in the app, choose your browser and follow the steps. See [Connect your browser](docs/user-guide.md#connect-your-browser).
 
-```powershell
-./scripts/fetch-tools.ps1
-dotnet test app/AwesomeDownloader.slnx
-npm ci
-npm test
-dotnet run --project app/AwesomeDownloader
-```
+**Requirements:** Windows 10 or 11 on a 64-bit Intel or AMD PC.
 
-The app is a WinUI 3 app (`app/`) whose download backend (`app/AwesomeDownloader.Core`)
-runs in-process in C#. `fetch-tools.ps1` downloads the pinned FFmpeg and Deno binaries into
-`build\runtime` and yt-dlp into `vendor`; run it once before launching from source.
-Browser registration from source also needs `integration\native-host.exe`; build it with
-`dotnet publish app/AwesomeDownloader.NativeHost -c Release -o integration` (NativeAOT:
-needs the Visual Studio C++ build tools). `npm test` covers the browser
-extension. When working from WSL, `scripts/win.sh` mirrors the checkout to a Windows folder
-and runs a PowerShell command there.
+## Use it
 
-`npm run package` (`scripts/package.ps1`) builds the NSIS installer, `latest.yml` and
-`SHA256SUMS.txt` in `release/`, without publishing. See
-[release requirements](docs/RELEASING.md) before distributing. Current builds are
-unsigned. Version 0.1.1 and later can check GitHub Releases for updates and always
-ask before downloading or restarting.
+| Do this | To |
+| --- | --- |
+| Download a file in your browser | Send it to Awesome Downloader |
+| Play a video, then **Download this video** | Choose a quality and save it |
+| Right-click a link → **Download with Awesome Downloader** | Send one link, image, video or audio file |
+| <kbd>Ctrl</kbd>+<kbd>N</kbd> | Add one or more URLs |
+| <kbd>Ctrl</kbd>+<kbd>F</kbd> | Search your downloads |
+| Close the main window | Keep downloading in the tray |
+| **Tasks → Exit** | Quit |
 
-yt-dlp is a required, hash-pinned tool fetched by `scripts/fetch-tools.ps1`; see
-[THIRD-PARTY.md](THIRD-PARTY.md). Do not commit its executable.
+To keep downloads in the browser for a while, turn off **Intercept browser downloads** in the extension's popup.
 
-## Contribute
+## Documentation
 
-**New contributor? Start with the [contributor guide and roadmap](docs/CONTRIBUTOR-START-HERE.md).**
-It explains the current project stage, issue labels, dependency order and how
-to agree on a task before coding. Major goals are delivered through focused,
-reviewed PRs; planned platform support is not yet released support.
+- [User guide](docs/user-guide.md): install, browser setup, everyday use, options, updates and troubleshooting
+- [Development guide](docs/development.md): architecture, building from source, tests, versioning and releases
+- [Changelog](CHANGELOG.md)
+- [Privacy policy](PRIVACY.md)
 
-Bug reports, tests, documentation and pull requests are welcome. See
-[CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
-You can fork the project and submit a pull request without repository write access.
+## Contributing
 
-High-priority work: YouTube throughput and session refresh, clean-machine
-installer testing, browser-store packaging, and accessibility.
+Bug reports, tests, documentation and pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) to get started, and follow the [Code of Conduct](CODE_OF_CONDUCT.md). Report security issues privately as described in [SECURITY.md](SECURITY.md).
 
-## Privacy and licensing
+## License
 
-Media request credentials are held in memory, not stored in download history.
-History and browser-integration configuration are stored locally in
-`%USERPROFILE%\.awesome-downloader`. The bridge is authenticated and loopback-only.
-Do not publish this directory or browser profiles in issues.
+Awesome Downloader is released under the [MIT License](LICENSE). Bundled components keep their own licenses, including the GPL-covered FFmpeg build; see [THIRD-PARTY.md](THIRD-PARTY.md).
 
-Original project code is [MIT licensed](LICENSE). Third-party components retain
-their own licenses, including GPL-covered FFmpeg components; see
-[THIRD-PARTY.md](THIRD-PARTY.md). Proprietary binaries, extracted evidence, local
-research and test screenshots are not part of the public source.
-Only download content you are permitted to save.
+This is a fork of [Ahmadkhattak1/awesome-downloader](https://github.com/Ahmadkhattak1/awesome-downloader).

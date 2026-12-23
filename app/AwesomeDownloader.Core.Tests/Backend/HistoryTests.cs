@@ -75,10 +75,11 @@ public sealed class HistoryTests : IDisposable
     public void SettingsAcceptValidChangesWithoutMutatingCurrent()
     {
         var current = new EngineSettings { DefaultDirectory = _dir };
-        var patch = JsonDocument.Parse($"{{\"maxConcurrent\":5.0,\"hideCompletionDialog\":true,\"categoryDirectories\":{{\"Video\":{JsonSerializer.Serialize(_dir)}}}}}").RootElement;
+        var patch = JsonDocument.Parse($"{{\"maxConcurrent\":5.0,\"hideCompletionDialog\":true,\"hideProgressDetails\":true,\"categoryDirectories\":{{\"Video\":{JsonSerializer.Serialize(_dir)}}}}}").RootElement;
         var next = EngineSettings.Validate(current, patch);
         Assert.Equal(5, next.MaxConcurrent);
         Assert.True(next.HideCompletionDialog);
+        Assert.True(next.Clone().HideProgressDetails);
         Assert.Equal(_dir, next.CategoryDirectories["Video"]);
         Assert.Equal(3, current.MaxConcurrent);
         Assert.Empty(current.CategoryDirectories);

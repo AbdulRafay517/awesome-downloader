@@ -77,6 +77,20 @@ test('video controls follow the visible clipped area instead of the raw video bo
   assert.equal(host.style.display,'none');
 });
 
+test('video bar hides while page content is fullscreen, in this frame or an enclosing one',()=>{
+  const h=harness('content.js','success'),host=h.hosts[0],change=h.events.get('fullscreenchange');
+  assert.equal(host.style.display,'block');
+  h.context.document.fullscreenElement={contains:()=>true};change();
+  assert.equal(host.style.display,'none');
+  h.context.document.fullscreenElement=null;change();
+  assert.equal(host.style.display,'block');
+  const relay=on=>{for(const fn of h.callbacks)fn({action:'fullscreen',on},{id:'test-extension'});};
+  relay(true);assert.equal(host.style.display,'none');
+  relay(false);assert.equal(host.style.display,'block');
+  // F11 only resizes the page: no element is fullscreen, so the bar stays.
+  h.events.get('resize')();assert.equal(host.style.display,'block');
+});
+
 test('SPA navigation resets dismissal and closes choices for the previous video',async()=>{
   const h=harness('content.js','success'),host=h.hosts[0],button=host.shadow.download;
   await button.trigger('click');

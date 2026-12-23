@@ -233,17 +233,45 @@ isInterceptEnabled().catch(() => {});
 api.storage?.onChanged?.addListener((changes, area) => {
   if (area === 'local' && INTERCEPT_KEY in changes) interceptEnabled = changes[INTERCEPT_KEY].newValue !== false;
 });
-async function handleBrowserDownload(item) {
-  if (!item || typeof item.id !== 'number') return;
-  if (item.state && item.state !== 'in_progress') return;
-  if (item.byExtensionId && item.byExtensionId === api.runtime.id) return;
-  if (interceptEnabled === false) return;
+// The request to hand to the desktop, or null when the download belongs to the browser.
+function interceptable(item) {
+  if (!item || typeof item.id !== 'number') return null;
+  if (item.state && item.state !== 'in_progress') return null;
+  if (item.byExtensionId && item.byExtensionId === api.runtime.id) return null;
+  if (interceptEnabled === false) return null;
   const url = httpUrl(item.finalUrl) || httpUrl(item.url);
   const filename = cleanFilename(item.filename);
-  if (!url || unsupported(url, item.mime) || isBrowserSavedAsset(url, item.mime, filename)) return;
+  if (!url || unsupported(url, item.mime) || isBrowserSavedAsset(url, item.mime, filename)) return null;
   const req = takeDownloadRequest([item.finalUrl, item.url]);
-  if (req?.method && req.method !== 'GET' && req.method !== 'HEAD') return;
+  if (req?.method && req.method !== 'GET' && req.method !== 'HEAD') return null;
   const headers = req?.headers && Object.keys(req.headers).length ? req.headers : undefined;
+  return {headers, item: {url, filename, referer: httpUrl(headers?.referer || item.referrer) || undefined, mime: item.mime}};
+}
+async function handOff(id, request) {
+  try {
+    await enqueue(request.item, undefined, request.headers);
+  } catch (e) {
+    await api.storage.local.set({lastError: e.message}).catch(() => {});
+    return false;
+  }
+  try { await api.downloads.cancel(id); } catch {}
+  try { await api.downloads.erase({id}); } catch {}
+  return true;
+}
+// Chromium opens its Save As prompt only after suggest(), so holding suggest() keeps the prompt closed until the desktop
+// answers. Pausing from onCreated does not: the prompt opens anyway. Chromium stops waiting after 15 s; the native host
+// gives up on a cold start after about 10 s.
+function onDeterminingFilename(item, suggest) {
+  const request = interceptable(item);
+  if (!request) return;
+  isInterceptEnabled().then(enabled => enabled && handOff(item.id, request)).catch(() => false)
+    .then(taken => { if (!taken) suggest(); });
+  return true;
+}
+// Firefox has no onDeterminingFilename and reports a download only after its own prompt.
+async function handleBrowserDownload(item) {
+  const request = interceptable(item);
+  if (!request) return;
   // Pause synchronously before any await so small/cached downloads cannot finish in the browser first.
   let pauseTask;
   try { pauseTask = Promise.resolve(api.downloads.pause(item.id)); } catch (err) { pauseTask = Promise.reject(err); }
@@ -264,16 +292,12 @@ async function handleBrowserDownload(item) {
       if (current && current.state !== 'in_progress') return;
     } catch {}
   }
-  try {
-    await enqueue({url, filename, referer: httpUrl(headers?.referer || item.referrer) || undefined, mime: item.mime}, undefined, headers);
-    try { await api.downloads.cancel(item.id); } catch {}
-    try { await api.downloads.erase({id: item.id}); } catch {}
-  } catch (e) {
-    await api.storage.local.set({lastError: e.message}).catch(() => {});
+  if (!(await handOff(item.id, request))) {
     try { await api.downloads.resume(item.id); } catch {}
   }
 }
-api.downloads?.onCreated?.addListener(item => { handleBrowserDownload(item).catch(() => {}); });
+if (api.downloads?.onDeterminingFilename) api.downloads.onDeterminingFilename.addListener(onDeterminingFilename);
+else api.downloads?.onCreated?.addListener(item => { handleBrowserDownload(item).catch(() => {}); });
 api.runtime.onStartup?.addListener(() => { refreshAccent(true).catch(() => {}); });
 api.windows?.onFocusChanged?.addListener(id => {
   if (id !== -1 && id !== api.windows.WINDOW_ID_NONE) refreshAccent().catch(() => {});
@@ -313,6 +337,7 @@ api.runtime.onMessage.addListener((message, sender, respond) => {
       return {ok:true};
     }
     if (message.action === 'accent') return {ok: true, accent: await refreshAccent(message.refresh === true)};
+    if (message.action === 'fullscreen' && sender.tab) { await api.tabs.sendMessage(sender.tab.id, {action: 'fullscreen', on: message.on === true}); return {ok: true}; }
     if (message.action === 'remember' && sender.tab) { await remember(sender.tab.id, message.items || []); return {ok: true}; }
     if (message.action === 'download') {
       const tabId=sender.tab?.id ?? message.tabId;

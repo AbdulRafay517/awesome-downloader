@@ -1,5 +1,9 @@
 # Release checklist
 
+The steps for setting the version and running the release workflow are in the
+[development guide](development.md#versioning-and-releases). This page lists what to
+check before you publish.
+
 Public source and public binaries are separate release steps. Do not publish a
 download asset just because a local package command succeeds.
 
@@ -10,7 +14,7 @@ download asset just because a local package command succeeds.
    The FFmpeg commit alone is not a complete source bundle for its external libraries.
    Mirror required source archives alongside binary release assets. Record hashes.
    Review the yt-dlp executable's bundled components too.
-4. `npm run package` builds an unsigned per-user NSIS installer, `latest.yml` and
+4. `npm run package` builds a per-user NSIS installer (signed only when a certificate is set), `latest.yml` and
    `SHA256SUMS.txt` in `release/`. Test it on a clean
    Windows machine without Node.js: install, launch, extension setup, native handoff,
    download with audio, completion, update, and uninstall.
@@ -19,7 +23,7 @@ download asset just because a local package command succeeds.
    and an app never offers a release whose version is not higher than its own.
    Publish a **full release, not a prerelease**, whenever installed apps should get
    it: stable versions (no `-` in the version, such as v0.1.2) ignore prereleases,
-   both in the Electron updater and in the WinUI `UpdateChecker`. Use a prerelease
+   both in the old Electron updater and in the WinUI `UpdateChecker`. Use a prerelease
    with a `-` version only for test builds no stable user should receive. Attach all
    three of `Awesome-Downloader-Setup.exe`, `SHA256SUMS.txt` and `latest.yml` to
    every GitHub release (installed apps find updates through `latest.yml`; without
@@ -29,9 +33,8 @@ download asset just because a local package command succeeds.
 7. Enable repository Issues and private vulnerability reporting. Review incoming
    pull requests; contributors do not need write/admin access to submit them.
 
-Current gates: GitHub authentication, dependency source-distribution audit,
-clean-machine installer QA, and first release publication. Browser store publication
-is not configured. Do not advertise it as available.
+The Chrome Web Store listing belongs to the upstream project and may lack this fork's
+extension changes. Do not advertise a new extension feature as available there.
 
 Signing: when the `SIGNING_CERT_PFX_BASE64` and `SIGNING_CERT_PASSWORD` repository
 secrets are set, the release workflow signs `AwesomeDownloader.exe`, `native-host.exe`
