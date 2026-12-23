@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Sockets;
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using AwesomeDownloader.Core.Backend;
@@ -30,6 +31,26 @@ internal static class TorrentFixture
         var torrentPath = Path.Combine(root, "fixture.torrent");
         new TorrentCreator(TorrentType.V1Only) { PieceLength = 32768 }.Create(new TorrentFileSource(folder), torrentPath);
         return (torrentPath, files.Length == 1 ? folder : data, Torrent.Load(torrentPath).InfoHashes.V1OrV2.ToHex().ToLowerInvariant());
+    }
+
+    // A complete torrent of zeros that takes seconds to check and no time to make: the file system never writes the zeros.
+    public static (string TorrentPath, string DataDirectory) CreateSlowToCheck(string root)
+    {
+        const int pieceLength = 16384, pieces = 65536;
+        var data = Path.Combine(root, "data");
+        Directory.CreateDirectory(data);
+        using (var file = File.Create(Path.Combine(data, "zeros.bin"))) file.SetLength((long)pieceLength * pieces);
+        var hash = SHA1.HashData(new byte[pieceLength]);
+        var torrentPath = Path.Combine(root, "zeros.torrent");
+        File.WriteAllBytes(torrentPath, new BEncodedDictionary
+        {
+            ["info"] = new BEncodedDictionary
+            {
+                ["length"] = new BEncodedNumber((long)pieceLength * pieces), ["name"] = new BEncodedString("zeros.bin"),
+                ["piece length"] = new BEncodedNumber(pieceLength), ["pieces"] = new BEncodedString([.. Enumerable.Repeat(hash, pieces).SelectMany(h => h)])
+            }
+        }.Encode());
+        return (torrentPath, data);
     }
 
     public static string WithFilePath(string torrentPath, string newRelativePath) => Rewrite(torrentPath, info =>

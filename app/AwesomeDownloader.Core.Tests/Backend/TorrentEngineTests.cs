@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
 using System.Text.Json;
@@ -385,6 +386,29 @@ public sealed class TorrentEngineTests : IAsyncLifetime
         Assert.Equal("queued", Get(seeder, first).Status);
         await Act(seeder, blocker, "pause");
         await WaitFor(seeder, first, "downloading");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PauseAndDisposeDoNotWaitForAHashCheck(bool dispose)
+    {
+        var (torrent, data) = CreateSlowToCheck(Dir("source"));
+        var engine = await Start("engine");
+        var id = await Add(engine, torrent, data);
+        await WaitFor(engine, id, t => t is { Status: "checking", Downloaded: > 0 }, "the check to begin");
+
+        var watch = Stopwatch.StartNew();
+        await (dispose ? engine.DisposeAsync().AsTask() : Act(engine, id, "pause"));
+        Assert.InRange(watch.Elapsed.TotalSeconds, 0, 4);
+        var stopped = Get(engine, id);
+        // Proof that the check was cut short, not that it was quick.
+        Assert.InRange(stopped.Downloaded, 1, stopped.Size / 2);
+        Assert.Equal(dispose ? "checking" : "paused", stopped.Status);
+
+        if (dispose) engine = await Start("engine");
+        else await Act(engine, id, "resume");
+        Assert.Equal(stopped.Size, (await WaitFor(engine, id, "seeding", 60)).Downloaded);
     }
 
     [Fact]
