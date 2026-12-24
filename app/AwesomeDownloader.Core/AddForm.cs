@@ -17,6 +17,7 @@ public static class AddForm
             if (!Uri.TryCreate(url, UriKind.Absolute, out var parsed)) throw new ArgumentException($"Invalid address: {url}");
             if (parsed.Scheme is not ("http" or "https") && !IsMagnet(url)) throw new ArgumentException("Download addresses must begin with http://, https:// or magnet:.");
         }
+        if (filename.Length > 0 && urls.Exists(IsMagnet)) throw new ArgumentException("A custom file name cannot be used with a magnet link.");
         if (filename.Length > 0 && urls.Count != 1) throw new ArgumentException("A custom file name can only be used for a single address.");
         return urls;
     }

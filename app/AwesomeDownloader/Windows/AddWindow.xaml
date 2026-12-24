@@ -56,15 +56,17 @@
         <Grid Grid.Row="10" Grid.ColumnSpan="3" ColumnSpacing="8">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <Button Content="Paste" Click="OnPaste" />
-            <Button x:Name="Later" Grid.Column="2" Content="Download Later" Click="OnLater" />
-            <Button x:Name="Start" Grid.Column="3" Content="Start Download" Style="{StaticResource AccentButtonStyle}" Click="OnStart" />
-            <Button Grid.Column="4" Content="Cancel" Click="OnCancel" />
+            <Button Grid.Column="1" Content="Open torrent file…" Click="OnOpenTorrent" />
+            <Button x:Name="Later" Grid.Column="3" Content="Download Later" Click="OnLater" />
+            <Button x:Name="Start" Grid.Column="4" Content="Start Download" Style="{StaticResource AccentButtonStyle}" Click="OnStart" />
+            <Button Grid.Column="5" Content="Cancel" Click="OnCancel" />
         </Grid>
     </Grid>
 </Window>

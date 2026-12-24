@@ -14,6 +14,7 @@ namespace AwesomeDownloader;
 public partial class App : Application
 {
     private static readonly TimeSpan ShutdownTimeout = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan DiscardTimeout = TimeSpan.FromSeconds(1);
     private const long MaxLogBytes = 1024 * 1024;
     private static readonly string LogPath = Path.Combine(AppPaths.DataDir, "logs", "app.log");
     private static readonly object LogGate = new();
@@ -23,6 +24,7 @@ public partial class App : Application
     // Backend errors can arrive before the main window exists (e.g. the bridge port is taken).
     private readonly TaskCompletionSource _mainCreated = new();
     private readonly Dictionary<string, ProgressWindow> _progress = [];
+    private readonly Dictionary<string, AddTorrentWindow> _addTorrents = [];
     private AddWindow? _add;
     private OptionsWindow? _options;
     private SchedulerWindow? _scheduler;
@@ -161,6 +163,22 @@ public partial class App : Application
         BringToFront(_integration);
     }
 
+    // One window per magnet link or .torrent path. Windows can hand one over before the backend and the main window are up.
+    public async void OpenAddTorrent(string source)
+    {
+        await _mainCreated.Task;
+        if (_quitting) return;
+        if (!_addTorrents.TryGetValue(source, out var window))
+            _addTorrents[source] = window = Track(new AddTorrentWindow(source), () => _addTorrents.Remove(source));
+        BringToFront(window);
+    }
+
+    internal void ShowTorrent(string id)
+    {
+        ShowMain();
+        _main?.SelectWhenListed(id);
+    }
+
     // Help → Check for updates… (updateController.check({ manual: true })).
     public Task CheckForUpdatesAsync() => _updates?.CheckAsync(manual: true) ?? Task.CompletedTask;
 
@@ -170,6 +188,8 @@ public partial class App : Application
         _quitting = true;
         try
         {
+            // Unconfirmed torrents go first, while the backend still answers; a stuck one must not hold up the shutdown.
+            await Task.WhenAny(Task.WhenAll(_addTorrents.Values.Select(w => w.DiscardAsync())), Task.Delay(DiscardTimeout));
             if (Backend is not null) await Backend.ShutdownAsync(ShutdownTimeout);
             if (installer is not null)
             {

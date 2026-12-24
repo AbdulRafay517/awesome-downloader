@@ -22,7 +22,7 @@ public sealed partial class MainWindow : Window
     private readonly HashSet<string> _pending = [];
     private readonly DispatcherQueueTimer _toastTimer;
     private string _filter = "all", _search = "", _sort = "createdAt";
-    private string? _category;
+    private string? _category, _selectWhenListed;
     private TreeViewNode? _viewNode;
     private bool _ascending, _reconciling;
     private Download? _torrent;
@@ -82,6 +82,33 @@ public sealed partial class MainWindow : Window
         ToolTipService.SetToolTip(IntegrationButton, needsBrowser ? "No browser integration is connected. Click to set it up." : "Browser Integration");
         UpdateControls();
         RaisePrimary();
+        if (_selectWhenListed is { } id && all.Any(d => d.Id == id))
+        {
+            _selectWhenListed = null;
+            SelectListed(id);
+        }
+    }
+
+    // A torrent that was just added arrives with the next snapshot, or came with the last one.
+    internal void SelectWhenListed(string id)
+    {
+        _selectWhenListed = id;
+        Render();
+    }
+
+    private void SelectListed(string id)
+    {
+        if (IndexOf(id, 0) < 0)
+        {
+            // The current view or search hides it.
+            Search.Text = _search = "";
+            Tree.SelectedNode = _viewNode = AllNode;
+            SetView("all", null);
+        }
+        var row = Rows[IndexOf(id, 0)];
+        List.SelectedItems.Clear();
+        List.SelectedItem = row;
+        List.ScrollIntoView(row);
     }
 
     private void RaisePrimary()

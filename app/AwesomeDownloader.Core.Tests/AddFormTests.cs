@@ -26,6 +26,14 @@ public class AddFormTests
     }
 
     [Fact]
+    public void AFileNameCannotGoWithAMagnetLink()
+    {
+        var magnet = "magnet:?xt=urn:btih:" + new string('a', 40);
+        foreach (var text in new[] { magnet, magnet + "\nhttps://a/x" })
+            Assert.Equal("A custom file name cannot be used with a magnet link.", Assert.Throws<ArgumentException>(() => AddForm.Urls(text, "f.bin")).Message);
+    }
+
+    [Fact]
     public void ScheduledAt()
     {
         var now = DateTimeOffset.Now;

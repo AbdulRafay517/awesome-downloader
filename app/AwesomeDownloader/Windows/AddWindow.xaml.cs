@@ -1,6 +1,7 @@
 using AwesomeDownloader.Core;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.Windows.Storage.Pickers;
 using Windows.ApplicationModel.DataTransfer;
 
 namespace AwesomeDownloader;
@@ -15,7 +16,7 @@ public sealed partial class AddWindow : Window
         InitializeComponent();
         AppWindow.SetIcon(AppPaths.IconPath);
         WindowChrome.Apply(this);
-        WindowSizing.Apply(this, 565, 430, 520, 390);
+        WindowSizing.Apply(this, 620, 430, 600, 390);
         Closed += (_, _) => _closed = true;
         SaveTo.Text = App.Current.Snapshot?.Settings.DefaultDirectory ?? "";
         Category.SelectedIndex = 0; // Set here, not in XAML: the handler needs every named field connected.
@@ -55,6 +56,15 @@ public sealed partial class AddWindow : Window
         Urls.Focus(FocusState.Programmatic);
     });
 
+    private void OnOpenTorrent(object sender, RoutedEventArgs e) => Guard(async () =>
+    {
+        var picker = new FileOpenPicker(AppWindow.Id);
+        picker.FileTypeFilter.Add(".torrent");
+        if (await picker.PickSingleFileAsync() is not { } file) return;
+        App.Current.OpenAddTorrent(file.Path);
+        Close();
+    });
+
     private void OnClearSchedule(object sender, RoutedEventArgs e)
     {
         ScheduleDate.Date = null;
@@ -69,7 +79,15 @@ public sealed partial class AddWindow : Window
     {
         Error.Visibility = Visibility.Collapsed;
         var filename = Filename.Text.Trim();
-        var urls = AddForm.Urls(Urls.Text, filename);
+        var addresses = AddForm.Urls(Urls.Text, filename);
+        var urls = addresses.Where(a => !AddForm.IsMagnet(a)).ToList();
+        if (urls.Count > 0) await AddAsync(urls, filename, queueOnly);
+        foreach (var magnet in addresses.Where(AddForm.IsMagnet)) App.Current.OpenAddTorrent(magnet);
+        Close();
+    }
+
+    private async Task AddAsync(List<string> urls, string filename, bool queueOnly)
+    {
         var scheduledAt = AddForm.ScheduledAt(ScheduleDate.Date?.DateTime, ScheduleTime.SelectedTime, DateTimeOffset.Now);
         Start.IsEnabled = Later.IsEnabled = false;
         try
@@ -83,7 +101,6 @@ public sealed partial class AddWindow : Window
             var ids = await App.Current.Backend.CallAsync<string[]>("add", data);
             // A single download that starts now continues in its progress window.
             if (!queueOnly && scheduledAt is null && ids.Length == 1) await App.Current.OpenProgressAsync(ids[0]);
-            Close();
         }
         finally { Start.IsEnabled = Later.IsEnabled = true; }
     }
