@@ -106,6 +106,30 @@ public sealed class TorrentRegistrationTests : IDisposable
         Assert.Equal(Command, Read(@"magnet\shell\open\command"));
     }
 
+    // A leftover default verb or DelegateExecute would make Windows ignore our command.
+    [Fact]
+    public void EnablingOverAnotherClientLeavesNothingOfItsMagnet()
+    {
+        WriteForeignMagnet();
+        Write(@"magnet\shell", "", "other");
+        Write(@"magnet\shell\other\command", "", ForeignCommand);
+        Write(@"magnet\shell\open\command", "DelegateExecute", "{00000000-0000-0000-0000-000000000001}");
+
+        TorrentRegistration.Sync(true, Exe, _root);
+
+        var magnet = $@"{_root}\magnet";
+        Assert.Equal(
+        [
+            magnet,
+            $"{magnet}||String|URL:Magnet link",
+            $"{magnet}|URL Protocol|String|",
+            $@"{magnet}\shell",
+            $@"{magnet}\shell\open",
+            $@"{magnet}\shell\open\command",
+            $@"{magnet}\shell\open\command||String|{Command}",
+        ], Dump("magnet"));
+    }
+
     [Fact]
     public void SyncIsIdempotent()
     {
@@ -143,6 +167,39 @@ public sealed class TorrentRegistrationTests : IDisposable
     [InlineData("--torrent \"\\\\?\\UNC\\server\\share\\x.torrent\"", null)]
     [InlineData("--torrent \"\\\\?\\C:\\x.torrent\"", null)]
     [InlineData("--torrent \"file://server/share/x.torrent\"", null)]
+    // An alternate data stream of another file.
+    [InlineData("--torrent \"C:\\x:evil.torrent\"", null)]
+    [InlineData("--torrent \"C:\\x.torrent:evil.torrent\"", null)]
+    [InlineData("--torrent \"C:\\dir:s\\a.torrent\"", null)]
+    [InlineData("--torrent \"C:\\x.txt::$DATA.torrent\"", null)]
+    // A legacy device name, in any segment and with any extension: reading COM1 can hang.
+    [InlineData("--torrent \"C:\\x\\CON.torrent\"", null)]
+    [InlineData("--torrent \"C:\\x\\PRN.torrent\"", null)]
+    [InlineData("--torrent \"C:\\x\\AUX.torrent\"", null)]
+    [InlineData("--torrent \"C:\\x\\NUL.torrent\"", null)]
+    [InlineData("--torrent \"C:\\x\\COM0.torrent\"", null)]
+    [InlineData("--torrent \"C:\\x\\COM1.torrent\"", null)]
+    [InlineData("--torrent \"C:\\x\\COM9.torrent\"", null)]
+    [InlineData("--torrent \"C:\\x\\LPT0.torrent\"", null)]
+    [InlineData("--torrent \"C:\\x\\LPT1.torrent\"", null)]
+    [InlineData("--torrent \"C:\\x\\LPT9.torrent\"", null)]
+    [InlineData("--torrent \"C:\\x\\CONIN$.torrent\"", null)]
+    [InlineData("--torrent \"C:\\x\\CONOUT$.torrent\"", null)]
+    [InlineData("--torrent \"C:\\nul.torrent\"", null)]
+    [InlineData("--torrent \"C:\\x\\Com1.a.torrent\"", null)]
+    [InlineData("--torrent \"C:\\x\\NUL .torrent\"", null)]
+    [InlineData("--torrent \"C:\\x\\NUL. .torrent\"", null)]
+    [InlineData("--torrent \"C:\\NUL\\a.torrent\"", null)]
+    [InlineData("--torrent \"C:\\aux.dir\\a.torrent\"", null)]
+    [InlineData("--torrent \"C:\\NUL \\a.torrent\"", null)]
+    [InlineData("--torrent \"C:/x/COM1.torrent\"", null)]
+    // Names that only contain one are ordinary files.
+    [InlineData("--torrent \"C:\\console.torrent\"", "C:\\console.torrent")]
+    [InlineData("--torrent \"C:\\com10.torrent\"", "C:\\com10.torrent")]
+    [InlineData("--torrent \"C:\\com.torrent\"", "C:\\com.torrent")]
+    [InlineData("--torrent \"C:\\my nul.torrent\"", "C:\\my nul.torrent")]
+    [InlineData("--torrent \"C:\\a.nul.torrent\"", "C:\\a.nul.torrent")]
+    [InlineData("--torrent \"C:\\nullable\\a.torrent\"", "C:\\nullable\\a.torrent")]
     // A quote inside the link ends it; what follows is not read as another source.
     [InlineData("--torrent \"https://evil/\" --torrent \"magnet:?xt=urn:btih:abc\"", null)]
     public void SourceFromParsesOnlyTorrentSources(string raw, string? expected) => Assert.Equal(expected, TorrentRegistration.SourceFrom(raw));

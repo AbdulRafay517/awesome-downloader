@@ -19,6 +19,8 @@ public static partial class TorrentRegistration
             var command = $"\"{exePath}\" {Flag} \"%1\"";
             Set(progId + CommandKey, "", command);
             Set(openWith, ProgId, "");
+            // Another client's leftovers, such as a default verb or DelegateExecute, would make Windows ignore our command.
+            if (Command(magnet) != command) Registry.CurrentUser.DeleteSubKeyTree(magnet, throwOnMissingSubKey: false);
             Set(magnet, "", "URL:Magnet link");
             Set(magnet, "URL Protocol", "");
             Set(magnet + CommandKey, "", command);
@@ -39,8 +41,9 @@ public static partial class TorrentRegistration
         if (source is null) return null;
         if (AddForm.IsMagnet(source)) return source;
         // A path starting with a separator is a network share or a device: reading it would contact a server the sender chose.
+        // A second colon names an alternate data stream; a legacy device name such as COM1 can hang the read.
         return Path.IsPathFullyQualified(source) && source[0] is not ('\\' or '/') && source.EndsWith(".torrent", StringComparison.OrdinalIgnoreCase)
-            ? source : null;
+            && source.IndexOf(':', 2) < 0 && !DeviceName().IsMatch(source) ? source : null;
     }
 
     private static void Set(string path, string name, string value)
@@ -58,4 +61,8 @@ public static partial class TorrentRegistration
     // Quoted text is one token, spaces included.
     [GeneratedRegex("\"(?<quoted>[^\"]*)\"|[^\\s\"]+")]
     private static partial Regex Tokens();
+
+    // A whole path segment, up to its first dot; Windows ignores the spaces before that dot.
+    [GeneratedRegex(@"[\\/](CON|PRN|AUX|NUL|(COM|LPT)[0-9]|CON(IN|OUT)\$) *([.\\/]|$)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex DeviceName();
 }

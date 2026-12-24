@@ -78,7 +78,8 @@ public partial class App : Application
             if (_showWhenCreated) ShowMain();
             HandleActivation(argv, Environment.CommandLine);
             SyncStartup(Snapshot!.Settings.StartWithWindows);
-            SyncTorrentRegistration(Snapshot.TorrentSettings?.HandleLinks ?? false);
+            // No settings means torrents.json could not be read, not that the option is off: the registration stays as it is.
+            if (Snapshot.TorrentSettings is { } torrents) SyncTorrentRegistration(torrents.HandleLinks);
             await Backend.CallAsync("uiReady");
             _ = RunUpdateTimerAsync();
         }
