@@ -88,6 +88,9 @@ internal sealed partial class TorrentEngine
             List<(string Folder, string[] Files)> data = [];
             if (deleteData)
             {
+                // Its files are probably on an unplugged drive. Going on would leave them there for good, without a word.
+                if (!Directory.Exists(r.Directory) || (r.MovingTo is { } movingTo && !Directory.Exists(movingTo)))
+                    throw new InvalidOperationException("The save folder is not available. Connect the drive, or delete the torrent without its files.");
                 var metadata = ReadMetadata(r);
                 foreach (var folder in new[] { r.Directory, r.MovingTo }.OfType<string>()) data.Add((folder, DataFiles(metadata, folder)));
             }
@@ -154,43 +157,74 @@ internal sealed partial class TorrentEngine
     {
         if (directory is null || !Path.IsPathFullyQualified(directory)) throw new InvalidOperationException("Choose an absolute folder.");
         var target = Path.GetFullPath(directory);
-        await WorkAsync(e, async () =>
+        var hasMoved = false;
+        try
         {
-            var r = e.Record;
-            if (r.MovingTo is not null) await FinishMoveAsync(e);
-            if (string.Equals(Path.TrimEndingDirectorySeparator(target), Path.TrimEndingDirectorySeparator(r.Directory), StringComparison.OrdinalIgnoreCase)) return;
-            var metadata = ReadMetadata(r);
-            var from = DataFiles(metadata, r.Directory);
-            var to = DataFiles(metadata, target);
-            if (from.Zip(to).FirstOrDefault(p => File.Exists(p.First) && File.Exists(p.Second)).Second is { } taken) throw new InvalidOperationException($"There is already a file at {taken}.");
-            var isElsewhere = !from.Any(File.Exists);
-            // The user may have moved the files already, and shows where to. If they are nowhere, their drive is probably unplugged.
-            if (isElsewhere && r.Downloaded > 0 && !Directory.Exists(r.Directory) && !to.Any(File.Exists)) throw new InvalidOperationException($"The save folder is missing: {r.Directory}");
-            try { Directory.CreateDirectory(target); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { throw new InvalidOperationException($"This folder cannot be used: {ex.Message}", ex); }
-
-            await StopIfRunningAsync(e);
-            await UnregisterAsync(e);
-            if (isElsewhere) await DeleteFastResumeAsync(r);
-            lock (_gate) r.MovingTo = target;
-            await PersistAsync();
-            try { await FinishMoveAsync(e); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            await WorkAsync(e, async () =>
             {
-                lock (_gate)
+                var r = e.Record;
+                if (r.MovingTo is not null) await FinishMoveAsync(e);
+                if (string.Equals(Path.TrimEndingDirectorySeparator(target), Path.TrimEndingDirectorySeparator(r.Directory), StringComparison.OrdinalIgnoreCase)) return;
+                var metadata = ReadMetadata(r);
+                var from = DataFiles(metadata, r.Directory);
+                var to = DataFiles(metadata, target);
+                if (from.Zip(to).FirstOrDefault(p => File.Exists(p.First) && File.Exists(p.Second)).Second is { } taken) throw new InvalidOperationException($"There is already a file at {taken}.");
+                var isElsewhere = !from.Any(File.Exists);
+                // The user may have moved the files already, and shows where to. If they are nowhere, their drive is probably unplugged.
+                if (isElsewhere && r.Downloaded > 0 && !Directory.Exists(r.Directory) && !to.Any(File.Exists)) throw new InvalidOperationException($"The save folder is missing: {r.Directory}");
+                try { Directory.CreateDirectory(target); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { throw new InvalidOperationException($"This folder cannot be used: {ex.Message}", ex); }
+
+                await StopIfRunningAsync(e);
+                await UnregisterAsync(e);
+                if (isElsewhere) await DeleteFastResumeAsync(r);
+                lock (_gate) r.MovingTo = target;
+                await PersistAsync();
+                try
                 {
-                    Fail(e, $"The files could not be moved: {ex.Message}");
-                    (r.Directory, r.MovingTo) = (target, r.Directory);
+                    await FinishMoveAsync(e);
+                    hasMoved = true;
                 }
-                // Back to where they were. If that fails too, the next start of the torrent or the app tries again.
-                await FinishMoveAsync(e);
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    lock (_gate) Fail(e, $"The files could not be moved: {ex.Message}");
+                    // Back to where they were. If that fails too, the next start of the torrent or the app tries again. The record
+                    // is turned around only after the first step, because only a move to the new folder looks for such files there.
+                    BringBackPartialFiles(from, to);
+                    lock (_gate) (r.Directory, r.MovingTo) = (target, r.Directory);
+                    await FinishMoveAsync(e, isUndo: true);
+                }
+            });
+        }
+        // The files are in their new folder, and only the save after that failed. The next tick saves again.
+        catch (Exception ex) when (hasMoved)
+        {
+            Trace.TraceError($"Torrents were not saved: {ex}");
+            RaiseChanged();
+        }
+    }
+
+    // A file that a failed move left in the new folder under its temporary name.
+    private static void BringBackPartialFiles(string[] from, string[] to)
+    {
+        foreach (var (original, final) in from.Zip(to))
+        {
+            var partial = final + ".moving";
+            // A torrent can have a file with such a name of its own.
+            if (!File.Exists(partial) || to.Contains(partial)) continue;
+            // An original that is still there means the copy to the other drive did not get to its end.
+            if (File.Exists(original)) File.Delete(partial);
+            else
+            {
+                File.Move(partial, original + ".moving", overwrite: true);
+                File.Move(original + ".moving", original);
             }
-        });
+        }
     }
 
     // Moves what is still in Directory to MovingTo. A file has its real name in the new place only once it is there in full, so
     // this can carry on after the app was killed in the middle. MonoTorrent's own move could not, and it does not report failures.
-    private async Task FinishMoveAsync(Entry e)
+    private async Task FinishMoveAsync(Entry e, bool isUndo = false)
     {
         var r = e.Record;
         var target = r.MovingTo!;
@@ -202,6 +236,8 @@ internal sealed partial class TorrentEngine
             if (MovingFile is { } moving) await moving(source);
             // The rest follows at the next start. Until then neither folder has all files, so the caller must not carry on.
             if (_closing) throw new OperationCanceledException("The app is closing. The move will finish at the next start.");
+            // This one never left, so whatever has its name in the other folder is not ours.
+            if (isUndo && File.Exists(final)) continue;
             var partial = final + ".moving";
             if (File.Exists(source))
             {
@@ -216,7 +252,9 @@ internal sealed partial class TorrentEngine
             r.Directory = target;
             r.MovingTo = null;
         }
-        await PersistAsync();
+        // The move is done, saved or not. PersistAsync leaves _unsaved set, so the next tick saves it.
+        try { await PersistAsync(); }
+        catch (Exception ex) { Trace.TraceError($"Torrents were not saved: {ex}"); }
     }
 
     // MonoTorrent only accepts another picker while the torrent is stopped.

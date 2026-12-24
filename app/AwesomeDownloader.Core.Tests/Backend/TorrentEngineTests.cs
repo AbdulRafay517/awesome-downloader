@@ -91,6 +91,7 @@ public sealed class TorrentEngineTests : TorrentTestBase
         AssertSameFiles(data, Dir("saved"));
         Assert.Equal((done.Size, 0L), (done.Downloaded, done.Uploaded));
         Assert.NotNull(done.CompletedAt);
+        Assert.Equal(singleFile ? 1 : 3, done.FileCount);
         Assert.Equal(singleFile, File.Exists(done.Path));
         Assert.Equal(!singleFile, Directory.Exists(done.Path));
         await WaitFor(seeder, seedId, t => t.Uploaded >= t.Size, "the upload total");
@@ -210,12 +211,12 @@ public sealed class TorrentEngineTests : TorrentTestBase
     [Fact]
     public async Task AddingTheSameTorrentTwiceIsRejected()
     {
-        const string duplicate = "This torrent is already in the list.";
+        const string duplicate = "This torrent is already in the list.", open = "This torrent is already open in another window.";
         var (torrent, _, hash) = Create(Dir("source"), ("a.bin", 1000));
         var engine = await Start("engine");
         var pending = await engine.InspectAsync(Json(new { source = torrent }));
-        Assert.Equal(duplicate, await Message(() => engine.InspectAsync(Json(new { source = torrent }))));
-        Assert.Equal(duplicate, await Message(() => engine.InspectAsync(Json(new { source = $"magnet:?xt=urn:btih:{hash.ToUpperInvariant()}" }))));
+        Assert.Equal(open, await Message(() => engine.InspectAsync(Json(new { source = torrent }))));
+        Assert.Equal(open, await Message(() => engine.InspectAsync(Json(new { source = $"magnet:?xt=urn:btih:{hash.ToUpperInvariant()}" }))));
 
         await engine.AddAsync(Json(new { token = pending.Token, directory = Dir("saved"), queueOnly = true }));
         Assert.Equal(duplicate, await Message(() => engine.InspectAsync(Json(new { source = torrent }))));
@@ -236,6 +237,7 @@ public sealed class TorrentEngineTests : TorrentTestBase
         Assert.Equal("Invalid category.", await Message(() => engine.AddAsync(Json(new { token, directory, category = "Nope" }))));
         Assert.Equal("Invalid priorities.", await Message(() => engine.AddAsync(Json(new { token, directory, priorities = new[] { "skip" } }))));
         Assert.Equal("Invalid priorities.", await Message(() => engine.AddAsync(Json(new { token, directory, priorities = new[] { "skip", "low" } }))));
+        Assert.Equal("Choose at least one file.", await Message(() => engine.AddAsync(Json(new { token, directory, priorities = new[] { "skip", "skip" } }))));
         Assert.Equal("Invalid scheduled time.", await Message(() => engine.AddAsync(Json(new { token, directory, scheduledAt = "soon" }))));
 
         var files = (await engine.InspectAsync(Json(new { token }))).Files;

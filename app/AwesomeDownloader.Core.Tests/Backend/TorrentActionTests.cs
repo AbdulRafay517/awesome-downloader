@@ -84,6 +84,31 @@ public sealed class TorrentActionTests : TorrentTestBase
     }
 
     [Fact]
+    public async Task RemoveWithDataNeedsTheSaveFolder()
+    {
+        var (torrent, data, hash) = Create(Dir("source"), ("a.bin", 1000), ("b.bin", 2000));
+        var engine = await Start("engine", new { stopRatio = 0 });
+        var id = await Seed(engine, torrent, data);
+        await Act(engine, id, "pause");
+        Directory.Move(data, data + "-away");
+        var state = StateFilesOf("engine", hash);
+        Assert.Equal("The save folder is not available. Connect the drive, or delete the torrent without its files.",
+            await Message(() => Act(engine, id, "remove", new { deleteData = true })));
+        Assert.Equal(("completed", data), (Get(engine, id).Status, Get(engine, id).Directory));
+        Assert.Equal(state, StateFilesOf("engine", hash));
+
+        await Act(engine, id, "remove", new { deleteData = false });
+        Assert.Empty(engine.Snapshot());
+        Assert.Equal(2, Directory.GetFiles(data + "-away", "*", SearchOption.AllDirectories).Length);
+
+        // Never started, so there is a folder but no file.
+        Directory.CreateDirectory(Dir("saved"));
+        await Act(engine, await Add(engine, torrent, Dir("saved"), queueOnly: true), "remove", new { deleteData = true });
+        Assert.Empty(engine.Snapshot());
+        Assert.True(Directory.Exists(Dir("saved")));
+    }
+
+    [Fact]
     public async Task RemoveReportsFilesItCouldNotDelete()
     {
         var (torrent, data, _) = Create(Dir("source"), ("a.bin", 1000), ("b.bin", 2000));
@@ -242,6 +267,17 @@ public sealed class TorrentActionTests : TorrentTestBase
     }
 
     [Fact]
+    public async Task PrioritiesMustKeepAFile()
+    {
+        var engine = await Start("engine");
+        var id = await Add(engine, Create(Dir("source"), ("a.bin", 1000), ("b.bin", 1000)).TorrentPath, Dir("saved"), queueOnly: true);
+        await Act(engine, id, "priorities", new { priorities = new[] { "high", "skip" } });
+        Assert.Equal("Choose at least one file.", await Message(() => Act(engine, id, "priorities", new { priorities = new[] { "skip", "skip" } })));
+        Assert.Equal((1000L, "paused"), (Get(engine, id).Size, Get(engine, id).Status));
+        Assert.Equal(["high", "skip"], engine.Details(id).Files.Select(f => f.Priority));
+    }
+
+    [Fact]
     public async Task SequentialCanBeToggled()
     {
         var (torrent, data, _) = Create(Dir("source"), ("a.bin", 24 * MiB));
@@ -387,6 +423,66 @@ public sealed class TorrentActionTests : TorrentTestBase
         Assert.Empty(Directory.GetFiles(Dir("new"), "*", SearchOption.AllDirectories));
         await Act(engine, id, "resume");
         Assert.Equal(6000, (await WaitFor(engine, id, "seeding")).Downloaded);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task MoveThatFailsHalfwayThroughAFileBringsThatFileBack(bool isFile)
+    {
+        var (torrent, data, _) = Create(Dir("source"), ("a.bin", 1000), ("b.bin", 2000), ("c.bin", 3000));
+        var engine = await Start("engine", new { stopRatio = 0 });
+        var id = await Seed(engine, torrent, data);
+        // Something takes the name while the file is on its way, so that it cannot get its real name in the new folder.
+        var obstacle = Path.Combine(Dir("new"), "fixture", "b.bin");
+        engine.MovingFile = async source =>
+        {
+            if (source != Path.Combine(data, "fixture", "b.bin")) return;
+            if (isFile) await File.WriteAllTextAsync(obstacle, "mine");
+            else Directory.CreateDirectory(obstacle);
+        };
+        await Act(engine, id, "move", new { directory = Dir("new") });
+        var failed = Get(engine, id);
+        Assert.Equal(("error", data), (failed.Status, failed.Directory));
+        Assert.StartsWith("The files could not be moved: ", failed.Error);
+        Assert.Equal(["a.bin", "b.bin", "c.bin"], Directory.GetFiles(Path.Combine(data, "fixture")).Select(Path.GetFileName).Order());
+        Assert.Equal(isFile ? [obstacle] : [], Directory.GetFiles(Dir("new"), "*", SearchOption.AllDirectories));
+        if (isFile) Assert.Equal("mine", await File.ReadAllTextAsync(obstacle, TestContext.Current.CancellationToken));
+        await Act(engine, id, "resume");
+        Assert.Equal(6000, (await WaitFor(engine, id, "seeding")).Downloaded);
+    }
+
+    [Fact]
+    public async Task MoveSucceedsWhenTheStateCannotBeSavedYet()
+    {
+        var (torrent, data, _) = Create(Dir("source"), ("a.bin", 1000), ("b.bin", 2000));
+        var engine = await Start("engine", new { stopRatio = 0 });
+        var id = await Seed(engine, torrent, data);
+        var state = Path.Combine(Dir("engine"), "torrents.json");
+        FileStream? held = null;
+        var moves = 0;
+        engine.MovingFile = async _ =>
+        {
+            moves++;
+            // A tick may be replacing the file right now.
+            while (held is null)
+                try { held = File.Open(state, FileMode.Open, FileAccess.Read, FileShare.None); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { await Task.Delay(15); }
+        };
+        try
+        {
+            await Act(engine, id, "move", new { directory = Dir("new") });
+            var moved = Get(engine, id);
+            Assert.Equal((Dir("new"), null, 2), (moved.Directory, moved.Error, moves));
+            Assert.NotEqual("error", moved.Status);
+            Assert.Equal(["a.bin", "b.bin"], Directory.GetFiles(Path.Combine(Dir("new"), "fixture")).Select(Path.GetFileName).Order());
+            Assert.Empty(Directory.GetFileSystemEntries(data));
+        }
+        finally { held?.Dispose(); }
+        await WaitFor(engine, id, "seeding");
+        await engine.DisposeAsync();
+        var record = Assert.Single((await TorrentStore.LoadAsync(state)).Torrents);
+        Assert.Equal((Dir("new"), null), (record.Directory, record.MovingTo));
     }
 
     [Fact]

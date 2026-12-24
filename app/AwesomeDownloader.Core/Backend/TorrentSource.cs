@@ -46,7 +46,7 @@ internal sealed record TorrentSource(string InfoHash, string Name, string? Magne
 
     // Windows drops trailing dots and spaces, so a segment of only those is empty, "." or "..". A leading separator makes an empty one.
     private static bool IsUnsafe(string path) =>
-        path.Contains(':') || path.Replace('/', '\\').Split('\\').Any(segment => segment.TrimEnd('.', ' ').Length == 0);
+        path.Contains(':') || TorrentRegistration.HasDeviceName('\\' + path) || path.Replace('/', '\\').Split('\\').Any(segment => segment.TrimEnd('.', ' ').Length == 0);
 
     // MonoTorrent decodes nested lists recursively with no limit, and a stack overflow cannot be caught: it would end the app.
     private static bool CanDecode(ReadOnlySpan<byte> data)

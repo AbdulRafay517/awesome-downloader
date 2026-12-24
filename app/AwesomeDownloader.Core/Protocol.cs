@@ -34,7 +34,7 @@ public sealed record SidecarError(string Title, string Message);
 public sealed record TorrentInfo(
     string Id, string Name, string? Magnet, string Directory, string? Path, string Category, string Status,
     long Size, long Downloaded, long Uploaded, double DownSpeed, double UpSpeed, int Seeds, int Peers, double Ratio,
-    bool Sequential, string? Error, DateTimeOffset? CreatedAt, DateTimeOffset? CompletedAt, DateTimeOffset? ScheduledAt);
+    bool Sequential, string? Error, DateTimeOffset? CreatedAt, DateTimeOffset? CompletedAt, DateTimeOffset? ScheduledAt, int FileCount = 1);
 
 public sealed record TorrentFileInfo(int Index, string Path, long Size, long Downloaded, string Priority);
 public sealed record TorrentPeerInfo(string Address, string Client, double Progress, double DownSpeed, double UpSpeed, bool Encrypted);

@@ -120,7 +120,7 @@ internal sealed partial class TorrentEngine : IAsyncDisposable
         }
         var engine = new TorrentEngine(dataDirectory, tick ?? TimeSpan.FromSeconds(1), listenAddress ?? IPAddress.Any, options, entries);
         lock (engine._gate)
-            foreach (var e in entries.Where(e => e.Record.MovingTo is not null)) engine.Begin(e, engine.FinishMoveAsync);
+            foreach (var e in entries.Where(e => e.Record.MovingTo is not null)) engine.Begin(e, x => engine.FinishMoveAsync(x));
         engine.Tick();
         return engine;
     }
@@ -144,7 +144,7 @@ internal sealed partial class TorrentEngine : IAsyncDisposable
         var live = e.IsRunning ? e.Manager : null;
         return new(r.Id, r.Name, r.Magnet, r.Directory, DataPath(e), r.Category, r.Status, r.Size, r.Downloaded, r.Uploaded,
             live?.Monitor.DownloadRate ?? 0, live?.Monitor.UploadRate ?? 0, live?.Peers.Seeds ?? 0, live?.Peers.Leechs ?? 0, Ratio(r),
-            r.Sequential, r.Error, ParseDate(r.CreatedAt), ParseDate(r.CompletedAt), ParseDate(r.ScheduledAt));
+            r.Sequential, r.Error, ParseDate(r.CreatedAt), ParseDate(r.CompletedAt), ParseDate(r.ScheduledAt), e.Files.Count);
     }
 
     private static double Ratio(TorrentRecord r) => r.Size > 0 ? (double)r.Uploaded / r.Size : 0;
@@ -245,7 +245,8 @@ internal sealed partial class TorrentEngine : IAsyncDisposable
 
     private void RejectDuplicate(Entry entry)
     {
-        if (_entries.Exists(e => e != entry && e.Record.InfoHash == entry.Record.InfoHash)) throw new InvalidOperationException("This torrent is already in the list.");
+        if (_entries.Find(e => e != entry && e.Record.InfoHash == entry.Record.InfoHash) is { } other)
+            throw new InvalidOperationException(other.Record.Pending ? "This torrent is already open in another window." : "This torrent is already in the list.");
     }
 
     private static TorrentInspection Inspection(Entry e) =>
@@ -342,6 +343,7 @@ internal sealed partial class TorrentEngine : IAsyncDisposable
     {
         List<string?> values = list.ValueKind == JsonValueKind.Array ? [.. list.EnumerateArray().Select(v => v.ValueKind == JsonValueKind.String ? v.GetString() : null)] : [];
         if (values.Count != count || values.Exists(v => v is not ("skip" or "normal" or "high"))) throw new InvalidOperationException("Invalid priorities.");
+        if (count > 0 && values.TrueForAll(v => v == "skip")) throw new InvalidOperationException("Choose at least one file.");
         return [.. values.OfType<string>()];
     }
 

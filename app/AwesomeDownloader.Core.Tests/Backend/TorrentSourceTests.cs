@@ -93,6 +93,11 @@ public sealed class TorrentSourceTests : IDisposable
     [InlineData(@"\Windows\x.exe")]
     [InlineData(@"ok\..")]
     [InlineData("ok.txt:stream")]
+    [InlineData("CON")]
+    [InlineData("nul.txt")]
+    [InlineData(@"sub\Lpt1.tar.gz")]
+    [InlineData(@"AUX\x.bin")]
+    [InlineData("sub/prn /x.bin")]
     public void UnsafeFilePathsAreRejected(string path)
     {
         var torrent = TorrentFixture.WithFilePath(TwoFiles(), path);
@@ -107,11 +112,19 @@ public sealed class TorrentSourceTests : IDisposable
     [InlineData(@"C:\Windows")]
     [InlineData(".")]
     [InlineData("")]
+    [InlineData("com1")]
+    [InlineData("NUL.S01")]
     public void UnsafeNamesAreRejected(string name)
     {
         var several = TorrentFixture.WithName(TwoFiles(), name);
         Assert.Equal(Unsafe, Message(() => TorrentSource.Files(File.ReadAllBytes(several))));
     }
+
+    [Theory]
+    [InlineData(@"console\null.txt")]
+    [InlineData(@"COM10\my con.txt")]
+    public void NamesThatOnlyResembleADeviceAreAccepted(string path) =>
+        Assert.Equal(path, TorrentSource.Files(File.ReadAllBytes(TorrentFixture.WithFilePath(TwoFiles(), path)))[0].Path);
 
     [Fact]
     public void FilesListsEveryFileWithItsSize() =>

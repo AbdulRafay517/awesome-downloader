@@ -43,8 +43,10 @@ public static partial class TorrentRegistration
         // A path starting with a separator is a network share or a device: reading it would contact a server the sender chose.
         // A second colon names an alternate data stream; a legacy device name such as COM1 can hang the read.
         return Path.IsPathFullyQualified(source) && source[0] is not ('\\' or '/') && source.EndsWith(".torrent", StringComparison.OrdinalIgnoreCase)
-            && source.IndexOf(':', 2) < 0 && !DeviceName().IsMatch(source) ? source : null;
+            && source.IndexOf(':', 2) < 0 && !HasDeviceName(source) ? source : null;
     }
+
+    internal static bool HasDeviceName(string path) => DeviceName().IsMatch(path);
 
     private static void Set(string path, string name, string value)
     {

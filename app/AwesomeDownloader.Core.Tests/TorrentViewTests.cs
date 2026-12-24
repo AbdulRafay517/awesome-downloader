@@ -112,4 +112,8 @@ public class TorrentViewTests
     [InlineData(null, "")]
     public void IconComesFromThePathNotTheName(string? path, string extension) =>
         Assert.Equal(extension, TorrentView.IconExtension(TorrentView.AsDownload(T() with { Name = "Show.v1.exe", Path = path })));
+
+    [Fact]
+    public void AFolderHasNoIconExtension() =>
+        Assert.Equal("", TorrentView.IconExtension(TorrentView.AsDownload(T() with { Path = @"C:\Downloads\Show.S01.1080p", FileCount = 2 })));
 }
