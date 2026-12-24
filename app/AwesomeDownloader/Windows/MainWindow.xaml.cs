@@ -6,6 +6,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 using Microsoft.Windows.Storage.Pickers;
 using Windows.ApplicationModel.DataTransfer;
 
@@ -45,6 +46,9 @@ public sealed partial class MainWindow : Window
         DetailsHost.Children.Add(_details = new TorrentDetailsPane(Guard));
         PrimaryChanged += _details.Show;
         AppWindow.Changed += (sender, e) => { if (e.DidVisibilityChange) _details.SetWindowVisible(sender.IsVisible); };
+        _details.SetWindowVisible(AppWindow.IsVisible);
+        // In case the first show raises no visibility change.
+        Activated += (_, e) => { if (e.WindowActivationState != WindowActivationState.Deactivated) _details.SetWindowVisible(true); };
         Closed += (_, _) => _details.SetWindowVisible(false);
         Tree.SelectedNode = _viewNode = AllNode;
         App.Current.SnapshotChanged += (_, _) => Render();
@@ -290,6 +294,7 @@ public sealed partial class MainWindow : Window
         {
             if (List.SelectedItems.Count > 1) List.SelectedItems.Clear();
             List.SelectedItem = row;
+            _details.Reveal();
         }
     }
 
@@ -436,10 +441,19 @@ public sealed partial class MainWindow : Window
     private void OnStop(object sender, RoutedEventArgs e)
         => Guard(() => Task.WhenAll(Selected.Where(Format.CanPause).Select(d => PerformAction(d, "pause"))));
 
+    // An open drop-down is a popup, outside the pane's visual tree. A menu is one too, but its Remove selected item acts on the list.
+    private bool IsInDetailsOrPopup(DependencyObject? element)
+    {
+        var popups = VisualTreeHelper.GetOpenPopupsForXamlRoot(Root.XamlRoot);
+        for (; element is not null and not MenuFlyoutPresenter; element = VisualTreeHelper.GetParent(element))
+            if (element == _details || popups.Any(p => p.Child == element)) return true;
+        return false;
+    }
+
     private void OnRemove(object sender, RoutedEventArgs e)
     {
-        // The Delete accelerator is window-wide: while a text box has focus, Delete edits text, not the list.
-        if (sender is MenuFlyoutItem && FocusManager.GetFocusedElement(Root.XamlRoot) is TextBox) return;
+        // The Delete accelerator is window-wide: in a text box Delete edits text, and in the details pane it must not reach the list.
+        if (sender is MenuFlyoutItem && FocusManager.GetFocusedElement(Root.XamlRoot) is var focused && (focused is TextBox || IsInDetailsOrPopup(focused as DependencyObject))) return;
         Guard(async () =>
         {
             var targets = Selected.Where(d => !_pending.Contains(d.Id)).ToList();

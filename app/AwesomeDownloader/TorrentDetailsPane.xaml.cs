@@ -162,13 +162,13 @@ public sealed partial class TorrentDetailsPane : UserControl
     private void OnAddTracker(object sender, RoutedEventArgs e) => _guard(async () =>
     {
         if (_torrent is not { Id: var id }) return;
-        if (await AskTrackerAsync("Add tracker", "") is { } url) await TorrentAction(new { id, action = "addTracker", url });
+        if (await AskTrackerAsync("Add tracker", "") is { Length: > 0 } url) await TorrentAction(new { id, action = "addTracker", url });
     });
 
     private void OnEditTracker(object sender, RoutedEventArgs e) => _guard(async () =>
     {
         if (_torrent is not { Id: var id } || TrackersTab.SelectedItem is not TorrentDetailRow { IsEditable: true, Key: var url }) return;
-        if (await AskTrackerAsync("Edit tracker", url) is { } newUrl && newUrl != url) await TorrentAction(new { id, action = "editTracker", url, newUrl });
+        if (await AskTrackerAsync("Edit tracker", url) is { Length: > 0 } newUrl && newUrl != url) await TorrentAction(new { id, action = "editTracker", url, newUrl });
     });
 
     private void OnRemoveTracker(object sender, RoutedEventArgs e) => _guard(async () =>
@@ -193,9 +193,23 @@ public sealed partial class TorrentDetailsPane : UserControl
         TrackerButtons.Visibility = Shown(TrackersTab.Visibility == Visibility.Visible && !_isCollapsed);
     }
 
-    private void OnCollapse(object sender, RoutedEventArgs e)
+    // Expands the pane and moves the keyboard focus to its tabs.
+    public void Reveal()
     {
-        _isCollapsed = !_isCollapsed;
+        if (_isCollapsed) SetCollapsed(false);
+        // After the click that led here, which focuses the row. A tab that was never laid out cannot take the focus.
+        DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () =>
+        {
+            UpdateLayout();
+            (Tabs.SelectedItem ?? (Control)Tabs).Focus(FocusState.Programmatic);
+        });
+    }
+
+    private void OnCollapse(object sender, RoutedEventArgs e) => SetCollapsed(!_isCollapsed);
+
+    private void SetCollapsed(bool isCollapsed)
+    {
+        _isCollapsed = isCollapsed;
         ShowCollapsed();
         UpdatePolling();
     }
