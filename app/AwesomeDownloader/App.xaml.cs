@@ -156,6 +156,9 @@ public partial class App : Application
         if (_backendOptions?.Packaged == true) StartupRegistration.Sync(enabled, _backendOptions.AppExe);
     }
 
+    // Task 12 fills this in: registers the app for magnet links and .torrent files.
+    public void SyncTorrentRegistration(bool enabled) { }
+
     // main.cjs openIntegrationWindow.
     public void OpenIntegration()
     {

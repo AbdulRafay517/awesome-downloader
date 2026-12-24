@@ -39,6 +39,47 @@
                     <NumberBox x:Name="SpeedLimit" Header="Speed limit (KB/s, 0 = unlimited):" Minimum="0" Maximum="10000000" SpinButtonPlacementMode="Inline"
                                AutomationProperties.Name="Speed limit (KB/s, 0 = unlimited):" />
                 </StackPanel>
+                <!-- A ContentControl because a panel cannot be disabled. -->
+                <ContentControl x:Name="TorrentSection" IsTabStop="False" HorizontalContentAlignment="Stretch">
+                    <StackPanel Spacing="6">
+                        <TextBlock Text="Torrents" FontWeight="SemiBold" />
+                        <TextBlock x:Name="TorrentsUnavailable" Text="Torrents are unavailable. See logs\app.log." Foreground="{ThemeResource TextFillColorSecondaryBrush}" FontSize="12" TextWrapping="Wrap" Visibility="Collapsed" />
+                        <NumberBox x:Name="MaxActive" Header="Maximum active torrents:" Minimum="1" Maximum="16" SpinButtonPlacementMode="Inline"
+                                   AutomationProperties.Name="Maximum active torrents:" />
+                        <NumberBox x:Name="DownloadLimit" Header="Download limit (KB/s, 0 = unlimited):" Minimum="0" Maximum="1048576" SpinButtonPlacementMode="Inline"
+                                   AutomationProperties.Name="Download limit (KB/s, 0 = unlimited):" />
+                        <NumberBox x:Name="UploadLimit" Header="Upload limit (KB/s, 0 = unlimited):" Minimum="0" Maximum="1048576" SpinButtonPlacementMode="Inline"
+                                   AutomationProperties.Name="Upload limit (KB/s, 0 = unlimited):" />
+                        <NumberBox x:Name="StopRatio" Header="Stop seeding at ratio (0 = never):" Minimum="0" Maximum="100" SmallChange="0.1" SpinButtonPlacementMode="Inline"
+                                   AutomationProperties.Name="Stop seeding at ratio (0 = never):" />
+                        <NumberBox x:Name="StopMinutes" Header="Stop seeding after minutes (0 = never):" Minimum="0" Maximum="525600" SpinButtonPlacementMode="Inline"
+                                   AutomationProperties.Name="Stop seeding after minutes (0 = never):" />
+                        <NumberBox x:Name="ListeningPort" Header="Listening port:" Minimum="1024" Maximum="65535" SpinButtonPlacementMode="Inline"
+                                   AutomationProperties.Name="Listening port:" />
+                        <CheckBox x:Name="PortForwarding" Content="Forward the port on my router automatically" />
+                        <CheckBox x:Name="Dht" Content="Find peers with DHT" />
+                        <CheckBox x:Name="PeerExchange" Content="Exchange peers with other peers" />
+                        <CheckBox x:Name="LocalDiscovery" Content="Find peers on my local network" />
+                        <ComboBox x:Name="Encryption" Header="Encryption:" HorizontalAlignment="Stretch" AutomationProperties.Name="Encryption:">
+                            <x:String>Prefer encryption</x:String>
+                            <x:String>Require encryption</x:String>
+                            <x:String>Disable encryption</x:String>
+                        </ComboBox>
+                        <TextBlock Text="IP blocklist file:" />
+                        <Grid ColumnSpacing="6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="BlocklistPath" AutomationProperties.Name="IP blocklist file:" />
+                            <Button Grid.Column="1" Content="Browse…" Click="OnBrowseBlocklist" AutomationProperties.Name="Browse for an IP blocklist file" />
+                            <Button Grid.Column="2" Content="Clear" Click="OnClearBlocklist" AutomationProperties.Name="Clear the IP blocklist file" />
+                        </Grid>
+                        <CheckBox x:Name="HandleLinks" Content="Open magnet links and .torrent files with Awesome Downloader" />
+                        <CheckBox x:Name="OpenDownloadedTorrents" Content="Open the add dialog when a .torrent file finishes downloading" />
+                    </StackPanel>
+                </ContentControl>
                 <TextBlock x:Name="Error" Foreground="{ThemeResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Visibility="Collapsed" />
             </StackPanel>
         </ScrollViewer>
