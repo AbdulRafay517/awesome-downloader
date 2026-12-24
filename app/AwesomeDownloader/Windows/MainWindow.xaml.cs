@@ -83,7 +83,7 @@ public sealed partial class MainWindow : Window
         finally { _reconciling = false; }
         EmptyState.Visibility = visible.Count > 0 ? Visibility.Collapsed : Visibility.Visible;
         EmptyMessage.Text = _search.Length > 0 ? "No downloads match your search." : "No downloads to display.";
-        var complete = all.Count(d => Format.StatusOf(d) == "completed");
+        var complete = all.Count(Format.IsFinished);
         ListCount.Text = $"{visible.Count} {(visible.Count == 1 ? "download" : "downloads")}"
             + (all.Count != visible.Count ? $" of {all.Count}" : "") + $" ({complete} completed)";
         StatusSummary.Text = Format.Bytes(all.Sum(d => d.Speed ?? 0)) + "/sec";

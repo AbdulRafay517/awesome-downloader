@@ -57,7 +57,7 @@ Use this installed build for everything below. Don't use `dotnet run`: a develop
 ## 3. Add a .torrent file
 
 - [ ] **Window layout.** **Add URL** → **Open torrent file…** → A. Expect: the Add URL window closes and the Add torrent window shows the name, category, folder and files. Shrink both windows to their minimum. Expect: no button is cut off, and long names are trimmed before the size.
-- [ ] **File tree.** Expand and collapse folders, scroll, and click a file, a full folder and a half-selected folder. Expect: every checkbox and "Selected: X of Y" stay right. With nothing checked, **Start** is disabled.
+- [ ] **File tree.** Expand and collapse folders, scroll, and click a file, a full folder and a half-selected folder. Expect: every checkbox and "Selected: X of Y" stay right. With nothing checked, **Start** and **Download later** are disabled.
 - [ ] **Same file twice.** With the window open, open A again. Expect: the existing window comes to the front.
 - [ ] **Cancel leaves nothing.** First copy some file of the same name into the chosen folder. Select **Cancel**. Expect: no row, no torrent in `torrents.json`, and the copied file is untouched. Repeat with the title bar's ×, and by quitting from the tray while the window is open.
 - [ ] **Skip a file and start.** Remove the copied file. Open A, save to `C:\Temp\ad-files`, clear one large file, select **Start**. Expect: the row appears and is selected, and the download runs. The cleared file is not created, or stays incomplete if it shares a part with its neighbour.

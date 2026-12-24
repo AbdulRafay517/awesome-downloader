@@ -185,7 +185,7 @@ Right-click a torrent for more:
 Select one torrent to see its details under the list. Drag the pane's top edge to resize it, or use the arrow button to collapse it.
 
 - **General** shows the folder, sizes, ratio, speeds, dates and any error.
-- **Files** shows each file's progress. Set its priority to **Skip**, **Normal** or **High** at any time. Skipping a file does not delete what is already there.
+- **Files** shows each file's progress. Set its priority to **Skip**, **Normal** or **High** at any time. Skipping a file does not delete what is already there. At least one file must not be skipped.
 - **Peers** lists the computers you are connected to.
 - **Trackers** lists the servers that help peers find each other. You can add, edit and remove them, except for private torrents. DHT and peer exchange are listed here too, but can only be changed in [Options](#torrent-options).
 

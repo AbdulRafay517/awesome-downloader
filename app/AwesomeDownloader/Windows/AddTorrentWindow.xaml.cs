@@ -85,8 +85,7 @@ public sealed partial class AddTorrentWindow : Window
     {
         if (_ended || _files is null) return;
         Selection.Text = $"Selected: {Format.Bytes(_files.SelectedSize)} of {_files.SizeLabel}";
-        Later.IsEnabled = _token is not null;
-        Start.IsEnabled = _token is not null && _files.SelectedCount > 0;
+        Later.IsEnabled = Start.IsEnabled = _token is not null && _files.SelectedCount > 0;
     }
 
     private string? SelectedCategory => Category.SelectedItem as string;

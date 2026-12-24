@@ -1,4 +1,6 @@
+using System.Text.Json;
 using AwesomeDownloader.Core;
+using AwesomeDownloader.Core.Backend;
 using Microsoft.UI.Xaml;
 using Microsoft.Windows.Storage.Pickers;
 using Windows.Globalization.NumberFormatting;
@@ -87,17 +89,21 @@ public sealed partial class OptionsWindow : Window
             var torrents = TorrentSection.IsEnabled ? TorrentPatch() : null;
             // An empty field is Number('') = 0 in the renderer; the engine's range check reports it.
             static double Number(double value) => double.IsNaN(value) ? 0 : value;
-            var settings = await App.Current.Backend.UpdateSettingsAsync(new
+            var general = new
             {
                 startWithWindows = StartWithWindows.IsChecked == true, defaultDirectory = DefaultDirectory.Text.Trim(),
                 maxConcurrent = Number(MaxConcurrent.Value), connections = Number(Connections.Value), speedLimitKbps = Number(SpeedLimit.Value),
-            });
-            App.Current.SyncStartup(settings.StartWithWindows);
+            };
+            // Either call can refuse a value. The general options are checked before the torrent options are saved, so that an
+            // invalid field anywhere saves nothing.
+            EngineSettings.Validate(new(), JsonSerializer.SerializeToElement(general));
             if (torrents is not null)
             {
                 var saved = await App.Current.Backend.CallAsync<TorrentSettings>("torrentSettings", torrents);
                 App.Current.SyncTorrentRegistration(saved.HandleLinks);
             }
+            var settings = await App.Current.Backend.UpdateSettingsAsync(general);
+            App.Current.SyncStartup(settings.StartWithWindows);
             Close();
         }
         finally { Ok.IsEnabled = true; }
