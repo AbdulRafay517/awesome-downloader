@@ -14,6 +14,7 @@ namespace AwesomeDownloader;
 public partial class App : Application
 {
     private static readonly TimeSpan ShutdownTimeout = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan DiscardTimeout = TimeSpan.FromSeconds(1);
     private const long MaxLogBytes = 1024 * 1024;
     private static readonly string LogPath = Path.Combine(AppPaths.DataDir, "logs", "app.log");
     private static readonly object LogGate = new();
@@ -23,6 +24,7 @@ public partial class App : Application
     // Backend errors can arrive before the main window exists (e.g. the bridge port is taken).
     private readonly TaskCompletionSource _mainCreated = new();
     private readonly Dictionary<string, ProgressWindow> _progress = [];
+    private readonly Dictionary<string, AddTorrentWindow> _addTorrents = [];
     private AddWindow? _add;
     private OptionsWindow? _options;
     private SchedulerWindow? _scheduler;
@@ -56,8 +58,8 @@ public partial class App : Application
         // Raised on a background thread when a second launch redirects here.
         AppInstance.GetCurrent().Activated += (_, activation) =>
         {
-            var args = ActivationArgs.From(activation);
-            Post(() => HandleActivation(args));
+            var (args, raw) = (ActivationArgs.From(activation), ActivationArgs.Raw(activation));
+            Post(() => HandleActivation(args, raw));
         };
     }
 
@@ -74,8 +76,10 @@ public partial class App : Application
             _main = CreateMain();
             _mainCreated.TrySetResult();
             if (_showWhenCreated) ShowMain();
-            HandleActivation(argv);
+            HandleActivation(argv, Environment.CommandLine);
             SyncStartup(Snapshot!.Settings.StartWithWindows);
+            // No settings means torrents.json could not be read, not that the option is off: the registration stays as it is.
+            if (Snapshot.TorrentSettings is { } torrents) SyncTorrentRegistration(torrents.HandleLinks);
             await Backend.CallAsync("uiReady");
             _ = RunUpdateTimerAsync();
         }
@@ -154,11 +158,48 @@ public partial class App : Application
         if (_backendOptions?.Packaged == true) StartupRegistration.Sync(enabled, _backendOptions.AppExe);
     }
 
+    // Magnet links and .torrent files; like the Run key, never from a development build.
+    public void SyncTorrentRegistration(bool enabled)
+    {
+        if (_backendOptions?.Packaged != true) return;
+        try
+        {
+            TorrentRegistration.Sync(enabled, _backendOptions.AppExe);
+            SHChangeNotify(ShcneAssocChanged, 0, IntPtr.Zero, IntPtr.Zero);
+        }
+        catch (Exception e) { Log("Torrent link registration failed", e); }
+    }
+
     // main.cjs openIntegrationWindow.
     public void OpenIntegration()
     {
         _integration ??= Track(new IntegrationWindow(), () => _integration = null);
         BringToFront(_integration);
+    }
+
+    // One window per magnet link or .torrent path. Windows can hand one over before the backend and the main window are up.
+    public async void OpenAddTorrent(string source)
+    {
+        await _mainCreated.Task;
+        if (_quitting) return;
+        if (!_addTorrents.TryGetValue(source, out var window))
+            _addTorrents[source] = window = Track(new AddTorrentWindow(source), () => _addTorrents.Remove(source));
+        BringToFront(window);
+    }
+
+    // Another address of a torrent that a window has open already. False when that window cannot be found.
+    internal bool SwitchToOpenTorrent(string token, AddTorrentWindow duplicate)
+    {
+        if (_addTorrents.Values.FirstOrDefault(w => w.Token == token) is not { } window) return false;
+        duplicate.Close();
+        BringToFront(window);
+        return true;
+    }
+
+    internal void ShowTorrent(string id)
+    {
+        ShowMain();
+        _main?.SelectWhenListed(id);
     }
 
     // Help → Check for updates… (updateController.check({ manual: true })).
@@ -170,6 +211,8 @@ public partial class App : Application
         _quitting = true;
         try
         {
+            // Unconfirmed torrents go first, while the backend still answers; a stuck one must not hold up the shutdown.
+            await Task.WhenAny(Task.WhenAll(_addTorrents.Values.Select(w => w.DiscardAsync())), Task.Delay(DiscardTimeout));
             if (Backend is not null) await Backend.ShutdownAsync(ShutdownTimeout);
             if (installer is not null)
             {
@@ -194,9 +237,11 @@ public partial class App : Application
         }
     }
 
-    private void HandleActivation(IReadOnlyList<string> args)
+    private void HandleActivation(IReadOnlyList<string> args, string raw)
     {
-        if (ActivationArgs.Has(args, ActivationArgs.BrowserSetup)) OpenIntegration();
+        // First, so nothing inside a link can pass for another flag.
+        if (TorrentRegistration.SourceFrom(raw) is { } source) OpenAddTorrent(source);
+        else if (ActivationArgs.Has(args, ActivationArgs.BrowserSetup)) OpenIntegration();
         else if (ActivationArgs.ShowsMain(args)) ShowMain();
     }
 
@@ -245,13 +290,17 @@ public partial class App : Application
     private void OnCompleted(CompletedDownload done)
     {
         if (Snapshot?.Settings is not { } settings) return;
+        // By id, not by name: torrents complete here too, and one may itself be called something.torrent.
+        var opensTorrent = ProgressPolicy.OpensAsTorrent(done.Filename, File.Exists(done.Path), Snapshot.TorrentSettings?.OpenDownloadedTorrents == true,
+            Snapshot.Downloads.Any(d => d.Id == done.Id));
         if (_progress.TryGetValue(done.Id, out var progress))
         {
-            if (settings.HideCompletionDialog) progress.CloseNow();
+            if (settings.HideCompletionDialog || opensTorrent) progress.CloseNow();
             else progress.ShowComplete();
         }
         if (settings.NotifyOnComplete) Notifications.Show("Download complete", done.Filename ?? "");
-        if (settings.RevealOnComplete && done.Path is { } path)
+        if (opensTorrent) OpenAddTorrent(done.Path!);
+        else if (settings.RevealOnComplete && done.Path is { } path)
         {
             try { Shell.Reveal(path, Path.GetDirectoryName(path) ?? ""); }
             catch (Exception e) { Log("Reveal on complete failed", e); }
@@ -296,7 +345,7 @@ public partial class App : Application
 
     // Every dialog in the app goes through this gate: WinUI allows only one open ContentDialog per XamlRoot.
     // ponytail: one global gate, so a progress window's dialog waits while another window's is open.
-    internal async Task<ContentDialogResult> ShowDialogAsync(string? title, string message, string close, string? primary = null,
+    internal async Task<ContentDialogResult> ShowDialogAsync(string? title, object content, string close, string? primary = null,
         string? secondary = null, Window? owner = null, ContentDialogButton? defaultButton = null)
     {
         if (owner is null)
@@ -328,7 +377,7 @@ public partial class App : Application
             }
             dialog = new ContentDialog
             {
-                Title = title, Content = message, CloseButtonText = close, PrimaryButtonText = primary ?? "", SecondaryButtonText = secondary ?? "",
+                Title = title, Content = content, CloseButtonText = close, PrimaryButtonText = primary ?? "", SecondaryButtonText = secondary ?? "",
                 DefaultButton = defaultButton ?? (primary is null ? ContentDialogButton.Close : ContentDialogButton.Primary), XamlRoot = root.XamlRoot,
             };
             return await dialog.ShowAsync();
@@ -354,6 +403,10 @@ public partial class App : Application
     private Task CheckForUpdatesInBackgroundAsync() => _updates?.CheckAsync(manual: false) ?? Task.CompletedTask;
 
     private const uint MbIconError = 0x10;
+    private const int ShcneAssocChanged = 0x08000000;
+
+    [DllImport("shell32.dll")]
+    private static extern void SHChangeNotify(int eventId, uint flags, IntPtr item1, IntPtr item2);
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "MessageBoxW")]
     private static extern int MessageBox(IntPtr hwnd, string text, string caption, uint type);

@@ -32,7 +32,7 @@ public sealed partial class SchedulerWindow : Window
 
     private void Render()
     {
-        var all = App.Current.Snapshot?.Downloads ?? [];
+        var all = MainWindow.All;
         var rows = all.Where(d => Format.StatusOf(d) == "scheduled").OrderBy(d => d.ScheduledAt ?? DateTimeOffset.MinValue)
             .Select(d => new ScheduledRow(d.Filename ?? "", d.ScheduledAt?.ToLocalTime().ToString("g", CultureInfo.CurrentCulture) ?? "")).ToList();
         // Rebuilding the list only on change keeps its scroll position across progress snapshots.

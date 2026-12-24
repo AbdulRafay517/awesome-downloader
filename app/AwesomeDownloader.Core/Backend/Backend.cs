@@ -1,4 +1,6 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
@@ -9,11 +11,12 @@ public sealed record BackendOptions(string DataDir, string DownloadDir, string A
     int BridgePort = 17843, bool ImportLegacyHistory = false, string? LocalAppData = null, string? RoamingAppData = null)
 {
     internal string RegistryRoot { get; init; } = "Software";
+    internal IPAddress? TorrentListenAddress { get; init; }
 }
 
 public sealed class BackendException(string message, Exception? inner = null) : Exception(message, inner);
 
-// In-process port of sidecar/host.mjs: the engine, the browser bridge and browser integration behind the call/event surface
+// In-process port of sidecar/host.mjs: the engines, the browser bridge and browser integration behind the call/event surface
 // SidecarClient used to give the UI.
 public sealed class BackendHost : IAsyncDisposable
 {
@@ -33,7 +36,11 @@ public sealed class BackendHost : IAsyncDisposable
     // the engine's and this host's _gate, never while holding them (the engine raises Changed outside its lock).
     private readonly object _raiseGate = new();
     private Bridge? _bridge;
-    private SidecarError? _pendingError;
+    // Null when torrents.json could not be loaded; _torrentError says why.
+    private TorrentEngine? _torrents;
+    private string _torrentError = "";
+    private readonly ConcurrentQueue<SidecarError> _pendingErrors = new();
+    private readonly ConcurrentQueue<CompletedDownload> _pendingCompleted = new();
     private IReadOnlyList<BrowserInfo> _browsers = [];
     private string _connectionError = "";
     private Timer? _scan;
@@ -70,7 +77,20 @@ public sealed class BackendHost : IAsyncDisposable
         {
             try { host._bridge = await Bridge.StartAsync(o.DataDir, o.BridgePort, host.OnBrowserDownloadAsync, engine.YouTube); }
             // Shown once the UI is ready, so the dialog has a window to land on.
-            catch (Exception e) { host._pendingError = new SidecarError("Browser connection unavailable", e.Message); }
+            catch (Exception e) { host._pendingErrors.Enqueue(new SidecarError("Browser connection unavailable", e.Message)); }
+
+            try { host._torrents = await TorrentEngine.StartAsync(o.DataDir, listenAddress: o.TorrentListenAddress); }
+            catch (Exception e)
+            {
+                host._torrentError = e.Message;
+                host._pendingErrors.Enqueue(new SidecarError("Torrents unavailable", e.Message));
+            }
+            // Before the rest of the start: torrents carry on by themselves, so one can finish at any time from here.
+            if (host._torrents is { } torrents)
+            {
+                torrents.Changed += host.RaiseChanged;
+                torrents.Completed += r => host.TorrentCompleted(new CompletedDownload(r.Id, r.Name, torrents.Snapshot().FirstOrDefault(t => t.Id == r.Id)?.Path));
+            }
 
             if (o.Packaged)
             {
@@ -158,11 +178,21 @@ public sealed class BackendHost : IAsyncDisposable
             case "browserSetup": return await BrowserSetupAsync(Str(p, "action"), Str(p, "browser"));
             case "uiReady":
                 _uiReady.TrySetResult();
-                if (Interlocked.Exchange(ref _pendingError, null) is { } error) Raise(ErrorReported, error);
+                while (_pendingErrors.TryDequeue(out var error)) Raise(ErrorReported, error);
+                while (_pendingCompleted.TryDequeue(out var done)) Raise(Completed, done);
                 return null;
+            case "torrentInspect": return await Torrents().InspectAsync(p);
+            case "torrentAdd": return await Torrents().AddAsync(p);
+            case "torrentAction":
+                await Torrents().ActionAsync(Str(p, "id") ?? "", Str(p, "action") ?? "", p);
+                return null;
+            case "torrentDetails": return await Torrents().DetailsAsync(Str(p, "id") ?? "");
+            case "torrentSettings": return await Torrents().UpdateOptionsAsync(p);
             default: throw new BackendException($"Unknown method: {method}");
         }
     }
+
+    private TorrentEngine Torrents() => _torrents ?? throw new BackendException(_torrentError);
 
     private async Task<object> BrowserSetupAsync(string? action, string? browser)
     {
@@ -239,7 +269,16 @@ public sealed class BackendHost : IAsyncDisposable
     {
         var snapshot = JsonNode.Parse(_engine.Snapshot().GetRawText())!.AsObject();
         snapshot["integration"] = JsonSerializer.SerializeToNode(IntegrationInfo(), Json);
+        snapshot["torrents"] = JsonSerializer.SerializeToNode(_torrents?.Snapshot() ?? [], Json);
+        snapshot["torrentSettings"] = JsonSerializer.SerializeToNode(_torrents?.Options, Json);
         return JsonSerializer.SerializeToElement(snapshot, Json);
+    }
+
+    // Kept for uiReady while nobody listens yet.
+    private void TorrentCompleted(CompletedDownload done)
+    {
+        if (Completed is null) _pendingCompleted.Enqueue(done);
+        else Raise(Completed, done);
     }
 
     private void RaiseChanged()
@@ -265,7 +304,7 @@ public sealed class BackendHost : IAsyncDisposable
     private static string? Str(JsonElement p, string key) =>
         p.ValueKind == JsonValueKind.Object && p.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
 
-    // Returns when the bridge and engine have both closed, or when the timeout passes (shutdown keeps going in the background).
+    // Returns when the bridge and both engines have closed, or when the timeout passes (shutdown keeps going in the background).
     public async Task ShutdownAsync(TimeSpan timeout)
     {
         lock (_gate) _shutdown ??= ShutdownCoreAsync();
@@ -282,9 +321,11 @@ public sealed class BackendHost : IAsyncDisposable
         // Concurrent: a slow bridge request (e.g. /formats) must not starve engine cleanup.
         var bridge = Task.Run(async () => { if (_bridge is not null) await _bridge.DisposeAsync(); });
         var engine = Task.Run(async () => await _engine.DisposeAsync());
-        await Task.WhenAll(bridge, engine).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        var torrents = Task.Run(async () => { if (_torrents is not null) await _torrents.DisposeAsync(); });
+        await Task.WhenAll(bridge, engine, torrents).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         if (bridge.Exception is { } b) Trace.TraceError("bridge close failed: " + b.InnerException?.Message);
         if (engine.Exception is { } en) Trace.TraceError("engine close failed: " + en.InnerException?.Message);
+        if (torrents.Exception is { } t) Trace.TraceError("torrent engine close failed: " + t.InnerException?.Message);
     }
 
     public async ValueTask DisposeAsync() => await ShutdownAsync(Timeout.InfiniteTimeSpan);

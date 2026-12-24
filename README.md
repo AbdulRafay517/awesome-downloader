@@ -26,6 +26,7 @@ It is an original open-source project, inspired by Internet Download Manager but
 - **Faster transfers.** Downloads use several connections at once when the server allows it, with pause, resume and a speed limit.
 - **Takes over browser downloads.** The extension hands file downloads to the app. If the app can't take one, your browser downloads it as usual.
 - **Saves web videos.** Choose a quality in Chrome, Edge, Brave or Opera. Separate video and audio tracks are joined on your PC with FFmpeg.
+- **Downloads and seeds torrents.** Open a magnet link or a `.torrent` file, choose the files you want, and follow the torrent in the same list as your other downloads. Seeding stops at a ratio or time you set.
 - **Asks before it saves.** Set the name, folder and category, then start now or later.
 - **Schedules and queues.** Start a download at a set time, or run everything that is waiting.
 - **Feels native.** A WinUI 3 app that follows your Windows theme and stays in the tray.
@@ -49,7 +50,8 @@ DRM-protected, private and live media are not supported, and not every site work
 | Download a file in your browser | Send it to Awesome Downloader |
 | Play a video, then **Download this video** | Choose a quality and save it |
 | Right-click a link → **Download with Awesome Downloader** | Send one link, image, video or audio file |
-| <kbd>Ctrl</kbd>+<kbd>N</kbd> | Add one or more URLs |
+| Click a magnet link, or open a `.torrent` file | Choose a torrent's files, then start it |
+| <kbd>Ctrl</kbd>+<kbd>N</kbd> | Add one or more URLs or magnet links, or choose a `.torrent` file |
 | <kbd>Ctrl</kbd>+<kbd>F</kbd> | Search your downloads |
 | Close the main window | Keep downloading in the tray |
 | **Tasks → Exit** | Quit |
@@ -58,7 +60,7 @@ To keep downloads in the browser for a while, turn off **Intercept browser downl
 
 ## Documentation
 
-- [User guide](docs/user-guide.md): install, browser setup, everyday use, options, updates and troubleshooting
+- [User guide](docs/user-guide.md): install, browser setup, everyday use, torrents, options, updates and troubleshooting
 - [Development guide](docs/development.md): architecture, building from source, tests, versioning and releases
 - [Changelog](CHANGELOG.md)
 - [Privacy policy](PRIVACY.md)

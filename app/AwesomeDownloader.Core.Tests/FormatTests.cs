@@ -93,4 +93,36 @@ public class FormatTests
         Assert.Equal(".abcdefghijkl", Format.ExtensionKey(D(filename: "ok.abcdefghijkl")));
         Assert.Equal("", Format.ExtensionKey(D()));
     }
+
+    // Expected values were recorded from the code before torrents; the torrent-only statuses must mean nothing on a file.
+    [Theory]
+    [InlineData(null, "queued", true, true, false, true)]
+    [InlineData("queued", "queued", true, true, false, true)]
+    [InlineData("pending", "queued", true, true, false, true)]
+    [InlineData("scheduled", "scheduled", true, true, false, true)]
+    [InlineData("paused", "paused", true, false, false, true)]
+    [InlineData("active", "downloading", false, true, false, false)]
+    [InlineData("probing", "connecting", false, true, false, false)]
+    [InlineData("assembling", "assembling", false, true, false, false)]
+    [InlineData("complete", "completed", false, false, true, false)]
+    [InlineData("error", "failed", true, false, false, false)]
+    [InlineData("canceled", "cancelled", true, false, false, false)]
+    [InlineData("metadata", "metadata", false, false, false, false)]
+    [InlineData("checking", "checking", false, false, false, false)]
+    [InlineData("seeding", "seeding", false, false, false, false)]
+    public void ExistingFileDownloadResultsAreUnchanged(string? raw, string status, bool resume, bool pause, bool completed, bool queued)
+    {
+        foreach (var kind in new[] { null, "file", "hls" })
+        {
+            var d = D(raw, kind: kind);
+            Assert.Equal(status, Format.StatusOf(d));
+            Assert.Equal(resume, Format.CanResume(d));
+            Assert.Equal(pause, Format.CanPause(d));
+            Assert.True(Format.Matches(d, "all", null, ""));
+            Assert.Equal(completed, Format.Matches(d, "completed", null, ""));
+            Assert.Equal(!completed, Format.Matches(d, "unfinished", null, ""));
+            Assert.Equal(queued, Format.Matches(d, "queued", null, ""));
+            Assert.Equal(completed ? 100 : null, Format.Percentage(d));
+        }
+    }
 }

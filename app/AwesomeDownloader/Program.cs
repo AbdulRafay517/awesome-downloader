@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using AwesomeDownloader.Core;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.Windows.AppLifecycle;
@@ -54,11 +55,14 @@ public static class ActivationArgs
     public const string BrowserSetup = "--browser-setup";
     public const string BrowserDownload = "--browser-download";
     public const string Background = "--background";
+    public const string Torrent = TorrentRegistration.Flag;
+
+    // The whole command line of the launch, executable included.
+    public static string Raw(AppActivationArguments activation)
+        => activation.Kind == ExtendedActivationKind.Launch && activation.Data is ILaunchActivatedEventArgs launch ? launch.Arguments : "";
 
     public static IReadOnlyList<string> From(AppActivationArguments activation)
-        => activation.Kind == ExtendedActivationKind.Launch && activation.Data is ILaunchActivatedEventArgs launch
-            ? launch.Arguments.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            : [];
+        => Raw(activation).Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
     public static bool Has(IEnumerable<string> args, string flag) => args.Contains(flag, StringComparer.OrdinalIgnoreCase);
 
