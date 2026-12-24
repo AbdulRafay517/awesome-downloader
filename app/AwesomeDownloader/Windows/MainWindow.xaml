@@ -146,7 +146,7 @@
                     <ListView.Header>
                         <Grid Padding="12,2" Background="{ThemeResource SubtleFillColorSecondaryBrush}" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,0,1">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" MinWidth="120" />
+                                <ColumnDefinition Width="*" MinWidth="{x:Bind local:TorrentColumns.Shared.NameMin, Mode=OneWay}" />
                                 <ColumnDefinition Width="100" />
                                 <ColumnDefinition Width="85" />
                                 <ColumnDefinition Width="75" />
@@ -154,17 +154,17 @@
                                 <ColumnDefinition Width="{x:Bind local:TorrentColumns.Shared.Up, Mode=OneWay}" />
                                 <ColumnDefinition Width="{x:Bind local:TorrentColumns.Shared.Swarm, Mode=OneWay}" />
                                 <ColumnDefinition Width="{x:Bind local:TorrentColumns.Shared.Ratio, Mode=OneWay}" />
-                                <ColumnDefinition Width="115" />
+                                <ColumnDefinition Width="{x:Bind local:TorrentColumns.Shared.LastTry, Mode=OneWay}" />
                             </Grid.ColumnDefinitions>
                             <Button Style="{StaticResource HeaderButton}" Tag="filename" Content="File Name" Click="OnSort" />
                             <Button Grid.Column="1" Style="{StaticResource HeaderButton}" Tag="total" Content="Size" Click="OnSort" />
                             <Button Grid.Column="2" Style="{StaticResource HeaderButton}" Tag="status" Content="Status" Click="OnSort" />
                             <TextBlock Grid.Column="3" Text="Time left" VerticalAlignment="Center" />
                             <TextBlock Grid.Column="4" Text="Transfer rate" VerticalAlignment="Center" />
-                            <TextBlock Grid.Column="5" Text="Up" VerticalAlignment="Center" />
-                            <TextBlock Grid.Column="6" Text="Seeds / Peers" VerticalAlignment="Center" />
-                            <TextBlock Grid.Column="7" Text="Ratio" VerticalAlignment="Center" />
-                            <Button Grid.Column="8" Style="{StaticResource HeaderButton}" Tag="createdAt" Content="Last Try..." Click="OnSort" />
+                            <TextBlock Grid.Column="5" Text="Up" VerticalAlignment="Center" Visibility="{x:Bind local:TorrentColumns.Shared.TorrentCells, Mode=OneWay}" />
+                            <TextBlock Grid.Column="6" Text="Seeds / Peers" VerticalAlignment="Center" Visibility="{x:Bind local:TorrentColumns.Shared.TorrentCells, Mode=OneWay}" />
+                            <TextBlock Grid.Column="7" Text="Ratio" VerticalAlignment="Center" Visibility="{x:Bind local:TorrentColumns.Shared.TorrentCells, Mode=OneWay}" />
+                            <Button Grid.Column="8" Style="{StaticResource HeaderButton}" Tag="createdAt" Content="Last Try..." Visibility="{x:Bind local:TorrentColumns.Shared.LastTryCells, Mode=OneWay}" Click="OnSort" />
                         </Grid>
                     </ListView.Header>
                     <ListView.ItemContainerStyle>
@@ -178,7 +178,7 @@
                         <DataTemplate x:DataType="local:DownloadRow">
                             <Grid>
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" MinWidth="120" />
+                                    <ColumnDefinition Width="*" MinWidth="{x:Bind local:TorrentColumns.Shared.NameMin, Mode=OneWay}" />
                                     <ColumnDefinition Width="100" />
                                     <ColumnDefinition Width="85" />
                                     <ColumnDefinition Width="75" />
@@ -186,7 +186,7 @@
                                     <ColumnDefinition Width="{x:Bind local:TorrentColumns.Shared.Up, Mode=OneWay}" />
                                     <ColumnDefinition Width="{x:Bind local:TorrentColumns.Shared.Swarm, Mode=OneWay}" />
                                     <ColumnDefinition Width="{x:Bind local:TorrentColumns.Shared.Ratio, Mode=OneWay}" />
-                                    <ColumnDefinition Width="115" />
+                                    <ColumnDefinition Width="{x:Bind local:TorrentColumns.Shared.LastTry, Mode=OneWay}" />
                                 </Grid.ColumnDefinitions>
                                 <Grid ColumnSpacing="5">
                                     <Grid.ColumnDefinitions>
@@ -203,10 +203,10 @@
                                 <TextBlock Grid.Column="2" Text="{x:Bind Status, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind StatusTip, Mode=OneWay}" TextTrimming="CharacterEllipsis" />
                                 <TextBlock Grid.Column="3" Text="{x:Bind TimeLeft, Mode=OneWay}" TextTrimming="CharacterEllipsis" />
                                 <TextBlock Grid.Column="4" Text="{x:Bind Rate, Mode=OneWay}" TextTrimming="CharacterEllipsis" />
-                                <TextBlock Grid.Column="5" Text="{x:Bind Up, Mode=OneWay}" TextTrimming="CharacterEllipsis" />
-                                <TextBlock Grid.Column="6" Text="{x:Bind Swarm, Mode=OneWay}" TextTrimming="CharacterEllipsis" />
-                                <TextBlock Grid.Column="7" Text="{x:Bind Ratio, Mode=OneWay}" TextTrimming="CharacterEllipsis" />
-                                <TextBlock Grid.Column="8" Text="{x:Bind LastTry, Mode=OneWay}" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Grid.Column="5" Text="{x:Bind Up, Mode=OneWay}" Visibility="{x:Bind local:TorrentColumns.Shared.TorrentCells, Mode=OneWay}" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Grid.Column="6" Text="{x:Bind Swarm, Mode=OneWay}" Visibility="{x:Bind local:TorrentColumns.Shared.TorrentCells, Mode=OneWay}" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Grid.Column="7" Text="{x:Bind Ratio, Mode=OneWay}" Visibility="{x:Bind local:TorrentColumns.Shared.TorrentCells, Mode=OneWay}" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Grid.Column="8" Text="{x:Bind LastTry, Mode=OneWay}" Visibility="{x:Bind local:TorrentColumns.Shared.LastTryCells, Mode=OneWay}" TextTrimming="CharacterEllipsis" />
                             </Grid>
                         </DataTemplate>
                     </ListView.ItemTemplate>

@@ -6,7 +6,7 @@ using Microsoft.UI.Xaml.Media;
 
 namespace AwesomeDownloader;
 
-// The torrent-only columns. One object for the header and every row, so their widths always change together.
+// The columns that differ in the torrent views. One object for the header and every row, so their widths always change together.
 public sealed class TorrentColumns : INotifyPropertyChanged
 {
     private bool _shown;
@@ -14,9 +14,15 @@ public sealed class TorrentColumns : INotifyPropertyChanged
     public static TorrentColumns Shared { get; } = new();
     public event PropertyChangedEventHandler? PropertyChanged;
 
-    public GridLength Up => Width(80);
-    public GridLength Swarm => Width(90);
-    public GridLength Ratio => Width(60);
+    // Last Try makes way for the torrent columns, so that they fit the default window.
+    public double NameMin => _shown ? 80 : 120;
+    public GridLength Up => new(_shown ? 70 : 0);
+    public GridLength Swarm => new(_shown ? 75 : 0);
+    public GridLength Ratio => new(_shown ? 45 : 0);
+    public GridLength LastTry => new(_shown ? 0 : 115);
+    // Cells of a zero-width column are collapsed too, so they cannot draw over the next one.
+    public Visibility TorrentCells => _shown ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility LastTryCells => _shown ? Visibility.Collapsed : Visibility.Visible;
 
     public void Show(bool shown)
     {
@@ -24,8 +30,6 @@ public sealed class TorrentColumns : INotifyPropertyChanged
         _shown = shown;
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(null)); // null: every property changed.
     }
-
-    private GridLength Width(double width) => new(_shown ? width : 0);
 }
 
 public sealed class DownloadRow : INotifyPropertyChanged

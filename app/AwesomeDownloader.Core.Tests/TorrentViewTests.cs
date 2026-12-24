@@ -39,6 +39,17 @@ public class TorrentViewTests
     }
 
     [Fact]
+    public void ActiveCountIncludesDownloadingTorrentsButNotSeeding()
+    {
+        string[] files = ["connecting", "downloading", "assembling", "queued", "completed"];
+        var snapshot = new Snapshot([.. files.Select(File)], null!, null!, [.. Statuses.Select(s => T(s))]);
+        Assert.Equal(6, TorrentView.ActiveCount(snapshot));
+        Assert.Equal(3, TorrentView.ActiveCount(snapshot with { Torrents = null }));
+        Assert.Equal(["metadata", "checking", "downloading"],
+            Statuses.Where(s => TorrentView.ActiveCount(new([], null!, null!, [T(s)])) == 1));
+    }
+
+    [Fact]
     public void SeedingCountsAsFinished()
     {
         Assert.Equal(["seeding", "completed"], Where(Format.IsFinished));

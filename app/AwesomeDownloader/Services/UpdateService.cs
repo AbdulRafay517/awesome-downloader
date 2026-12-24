@@ -69,7 +69,7 @@ public sealed class UpdateService(bool packaged, string version)
 
     private static async Task ReadyAsync(AvailableUpdate update, string setup)
     {
-        var active = App.Current.Snapshot?.Downloads.Count(d => d.Status is "connecting" or "downloading" or "assembling") ?? 0;
+        var active = App.Current.Snapshot is { } snapshot ? TorrentView.ActiveCount(snapshot) : 0;
         var choice = await App.Current.ShowDialogAsync("Update ready", $"Awesome Downloader {update.Version} is ready to install.\n\n{UpdateChecker.ReadyDetail(active)}",
             "Later", "Restart and install", defaultButton: active > 0 ? ContentDialogButton.Close : ContentDialogButton.Primary);
         if (choice == ContentDialogResult.Primary) await App.Current.QuitAsync(setup);

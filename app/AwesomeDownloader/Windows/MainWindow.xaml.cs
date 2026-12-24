@@ -263,7 +263,11 @@ public sealed partial class MainWindow : Window
         if (((e.OriginalSource as FrameworkElement)?.DataContext ?? (e.OriginalSource as ListViewItem)?.Content) is not DownloadRow row) return;
         if (row.Data.Torrent is null) return;
         e.Handled = true;
-        if (!List.SelectedItems.Contains(row)) List.SelectedItem = row;
+        if (!List.SelectedItems.Contains(row))
+        {
+            List.SelectedItems.Clear();
+            List.SelectedItem = row;
+        }
         UpdateControls();
         var menu = TorrentMenu(row.Data, row.Data.Torrent);
         if (e.TryGetPosition(List, out var point)) menu.ShowAt(List, point);
@@ -438,7 +442,9 @@ public sealed partial class MainWindow : Window
             picker.FileTypeChoices.Add("URL list", [".txt"]);
             var result = await picker.PickSaveFileAsync();
             if (result is null) return;
-            await File.WriteAllTextAsync(result.Path, string.Join("\r\n", All.Select(d => d.Url).Where(url => !string.IsNullOrEmpty(url))));
+            // Import takes only HTTP(S) addresses, so a magnet link would make it refuse the whole list.
+            var urls = All.Where(d => !Format.IsTorrent(d) && !string.IsNullOrEmpty(d.Url)).Select(d => d.Url);
+            await File.WriteAllTextAsync(result.Path, string.Join("\r\n", urls));
         }
         catch (Exception ex) { await App.Current.ShowDialogAsync("Could not export downloads", ex.Message, "OK"); }
     });

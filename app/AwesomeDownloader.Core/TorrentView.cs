@@ -12,6 +12,11 @@ public static class TorrentView
 
     public static IReadOnlyList<Download> Merge(Snapshot s) => [.. s.Downloads, .. (s.Torrents ?? []).Select(AsDownload)];
 
+    // What a restart would interrupt. Seeding does not count: it would hold up an update for good.
+    public static int ActiveCount(Snapshot s) =>
+        s.Downloads.Count(d => d.Status is "connecting" or "downloading" or "assembling")
+        + (s.Torrents ?? []).Count(t => t.Status is "metadata" or "checking" or "downloading");
+
     public static string StatusLabel(Download d) => Format.StatusOf(d) switch
     {
         "metadata" => "Retrieving file list…",
