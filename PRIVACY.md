@@ -36,10 +36,36 @@ download data, authentication information, or personal information for
 advertising, profiling, credit decisions, or any unrelated purpose. The
 extension contains no analytics or advertising SDK. Data is shared only with
 the local Awesome Downloader desktop application and the website hosting a file
-that the user downloads.
+that the user downloads. Torrents work differently; see the next section.
 
 The use of information received from Google APIs will adhere to the Chrome Web
 Store User Data Policy, including the Limited Use requirements.
+
+## Torrents
+
+A torrent is downloaded from other people's computers, not from one website. The
+desktop application makes no torrent connections until the user opens a magnet link
+with it or starts a torrent. Torrents that were running when it closed connect again
+when it next starts. Opening a magnet link is enough: the application has to
+ask other computers for the torrent's file list before it can show it. Opening a
+`.torrent` file makes no connection until the torrent is started.
+
+While it retrieves a file list, and while a torrent downloads or seeds, the
+application contacts:
+
+- the trackers named in the torrent or added by the user, which receive the
+  torrent's identifier, the user's IP address and port, and the amounts
+  downloaded and uploaded;
+- the DHT, a public network that helps peers find each other;
+- other peers, which exchange parts of the files and may pass on the addresses of
+  more peers;
+- the local network, to find peers there and to ask the router to forward a port.
+
+Everyone taking part in the same torrent can see the user's IP address and which
+parts of the files the user has. The project developer receives none of this. DHT, peer
+exchange, local network discovery and port forwarding can be turned off in
+**Options**. Peer exchange is still used while a magnet link's file list is retrieved. The list of torrents, their settings and a copy of each torrent's
+`.torrent` data stay on the user's computer.
 
 ## Software updates
 

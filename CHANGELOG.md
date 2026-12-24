@@ -6,6 +6,36 @@ All notable changes to this fork are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+- Torrents: download and seed from magnet links and `.torrent` files, in the same
+  list as file downloads. Nothing downloads until you press **Start** in the
+  add-torrent window, where you choose the files, folder and category.
+- Magnet links and `.torrent` files can be opened from Windows and the browser, and
+  a `.torrent` file that finishes downloading opens the add-torrent window. The
+  installed app takes over magnet links from another torrent client while **Open magnet
+  links and .torrent files with Awesome Downloader** is on, which is the default.
+- **Add URL** accepts magnet links and has an **Open torrent file…** button.
+- **Torrents**, **Downloading** and **Seeding** views in the sidebar, with upload
+  speed, seeds and peers, and ratio columns.
+- A details pane for the selected torrent, with General, Files, Peers and Trackers
+  tabs. File priorities and trackers can be changed while the torrent runs.
+- A right-click menu for torrents: force a re-check, download in sequential order,
+  move the files, open the folder and copy the magnet link.
+- Seeding stops at a ratio (1.0 by default) or after a number of minutes.
+- Torrents that were downloading or seeding carry on when the app starts again.
+- Torrent options: active torrents, speed limits, listening port and automatic port
+  forwarding, DHT, peer exchange, local discovery, encryption and an IP blocklist.
+
+### Changed
+- The Add URL window is slightly larger, to fit the new button.
+- The privacy policy now covers torrents, which connect to trackers and other peers.
+
+### Known limitations
+- The torrent library decodes file lists received from other peers before the app
+  can check them, so a magnet link made for a deliberately malformed torrent could
+  crash the app. `.torrent` files are checked first and are not affected.
+- **Export → To text file** leaves torrents out.
+
 ## [0.3.0] - 2026-12-23
 
 ### Added

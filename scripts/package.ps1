@@ -62,6 +62,7 @@ Copy-Item (Join-Path $dotnet 'THIRD-PARTY-NOTICES.TXT') (Join-Path $licenses 'do
 Copy-Item (Join-Path $appSdk 'license.txt') (Join-Path $licenses 'WindowsAppSDK-LICENSE.txt')
 Copy-Item (Join-Path $appSdk 'NOTICE.txt') (Join-Path $licenses 'WindowsAppSDK-NOTICE.txt')
 Copy-Item build\licenses\H.NotifyIcon-LICENSE.txt, build\licenses\Google.Protobuf-LICENSE.txt $licenses
+Copy-Item build\licenses\MonoTorrent-LICENSE.txt, build\licenses\Mono.Nat-LICENSE.txt, build\licenses\ReusableTasks-LICENSE.txt $licenses
 Copy-Item app\AwesomeDownloader.Core\Protos\LICENSE (Join-Path $licenses 'googlevideo-protos-LICENSE.txt')
 Copy-Item THIRD-PARTY.md, LICENSE $staging
 

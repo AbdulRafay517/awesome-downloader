@@ -64,6 +64,19 @@ https://github.com/protocolbuffers/protobuf . Its NuGet package carries no licen
 the upstream `LICENSE` (tag v36.2) is kept in `build\licenses` and ships as
 `licenses\Google.Protobuf-LICENSE.txt`.
 
+# Torrents
+
+Torrents download and seed through MonoTorrent 3.0.2, an MIT-licensed library compiled
+into the app: https://github.com/alanmcgovern/monotorrent . It brings in two more
+MIT-licensed libraries and nothing else:
+
+- Mono.Nat 3.0.0, for automatic port forwarding: https://github.com/mono/Mono.Nat
+- ReusableTasks 4.0.0: https://github.com/alanmcgovern/ReusableTasks
+
+Their license texts, copied from the NuGet packages, are kept in `build\licenses` and ship as
+`licenses\MonoTorrent-LICENSE.txt`, `licenses\Mono.Nat-LICENSE.txt` and
+`licenses\ReusableTasks-LICENSE.txt`.
+
 # Where the notices ship
 
 Every license file named above is installed in the `licenses` folder next to
