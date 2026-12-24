@@ -11,8 +11,18 @@ public class AddFormTests
         Assert.Equal(["https://a/x", "http://b/y"], AddForm.Urls("https://a/x\rhttp://b/y", ""));
         Assert.Equal("Enter at least one download address.", Assert.Throws<ArgumentException>(() => AddForm.Urls(" \n ", "")).Message);
         Assert.Equal("Invalid address: nope", Assert.Throws<ArgumentException>(() => AddForm.Urls("nope", "")).Message);
-        Assert.Equal("Download addresses must begin with http:// or https://.", Assert.Throws<ArgumentException>(() => AddForm.Urls("ftp://a/x", "")).Message);
+        Assert.Equal("Download addresses must begin with http://, https:// or magnet:.", Assert.Throws<ArgumentException>(() => AddForm.Urls("ftp://a/x", "")).Message);
         Assert.Equal("A custom file name can only be used for a single address.", Assert.Throws<ArgumentException>(() => AddForm.Urls("https://a\nhttps://b", "f.bin")).Message);
+    }
+
+    [Fact]
+    public void MagnetLinksPassTheAddForm()
+    {
+        var magnet = "magnet:?xt=urn:btih:" + new string('a', 40);
+        Assert.Equal([magnet, "https://a/x"], AddForm.Urls(magnet + "\nhttps://a/x", ""));
+        Assert.True(AddForm.IsMagnet(magnet));
+        Assert.True(AddForm.IsMagnet(magnet.Replace("magnet", "MAGNET")));
+        Assert.False(AddForm.IsMagnet("https://a/magnet:"));
     }
 
     [Fact]

@@ -8,7 +8,7 @@ public sealed record Download(
     string? Description, string? Status, long? Downloaded, long? Total, double? Speed, string? Error,
     DateTimeOffset? CreatedAt, DateTimeOffset? ScheduledAt, bool NeedsReview, bool Estimated, string? Kind,
     StreamProgress? StreamProgress, IReadOnlyList<ConnectionProgress>? ConnectionsProgress,
-    bool? Resumable = null, double? Duration = null, string? Notice = null);
+    bool? Resumable = null, double? Duration = null, string? Notice = null, TorrentInfo? Torrent = null);
 
 public sealed record StreamProgress(long Completed, long Total, double? EstimatedBytes);
 

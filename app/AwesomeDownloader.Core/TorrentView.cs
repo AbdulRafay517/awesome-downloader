@@ -1,0 +1,34 @@
+using System.Globalization;
+
+namespace AwesomeDownloader.Core;
+
+public static class TorrentView
+{
+    private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
+
+    public static Download AsDownload(TorrentInfo t) => new(
+        t.Id, t.Magnet, t.Name, t.Directory, t.Path, t.Category, null, t.Status, t.Downloaded, t.Size, t.DownSpeed, t.Error,
+        t.CreatedAt, t.ScheduledAt, NeedsReview: false, Estimated: false, Kind: "torrent", null, null, Torrent: t);
+
+    public static IReadOnlyList<Download> Merge(Snapshot s) => [.. s.Downloads, .. (s.Torrents ?? []).Select(AsDownload)];
+
+    public static string StatusLabel(Download d) => Format.StatusOf(d) switch
+    {
+        "metadata" => "Retrieving file list…",
+        "checking" => "Checking…",
+        "downloading" => Format.Percentage(d) is { } p ? p.ToString("0.00", Inv) + "%" : "Receiving data…",
+        "seeding" => "Seeding",
+        "completed" => "Complete",
+        "paused" => "Stopped",
+        "queued" => "Queued",
+        "scheduled" => "Scheduled",
+        "failed" => "Error",
+        var status => status,
+    };
+
+    public static string Rate(TorrentInfo t) => $"↓ {Format.Bytes(t.DownSpeed)}/sec ↑ {Format.Bytes(t.UpSpeed)}/sec";
+
+    public static string Swarm(TorrentInfo t) => $"{t.Seeds} / {t.Peers}";
+
+    public static string RatioLabel(TorrentInfo t) => t.Ratio.ToString("0.00", Inv);
+}

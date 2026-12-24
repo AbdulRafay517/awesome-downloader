@@ -5,6 +5,8 @@ namespace AwesomeDownloader.Core;
 // renderer #add-form submit validation; messages are verbatim.
 public static class AddForm
 {
+    public static bool IsMagnet(string address) => address.StartsWith("magnet:", StringComparison.OrdinalIgnoreCase);
+
     public static List<string> Urls(string text, string filename)
     {
         // A WinUI TextBox separates lines with a bare \r.
@@ -13,7 +15,7 @@ public static class AddForm
         foreach (var url in urls)
         {
             if (!Uri.TryCreate(url, UriKind.Absolute, out var parsed)) throw new ArgumentException($"Invalid address: {url}");
-            if (parsed.Scheme is not ("http" or "https")) throw new ArgumentException("Download addresses must begin with http:// or https://.");
+            if (parsed.Scheme is not ("http" or "https") && !IsMagnet(url)) throw new ArgumentException("Download addresses must begin with http://, https:// or magnet:.");
         }
         if (filename.Length > 0 && urls.Count != 1) throw new ArgumentException("A custom file name can only be used for a single address.");
         return urls;

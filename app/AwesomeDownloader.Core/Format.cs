@@ -73,18 +73,28 @@ public static class Format
         return null;
     }
 
+    public static bool IsTorrent(Download d) => d.Kind == "torrent";
+
+    public static bool IsFinished(Download d) => StatusOf(d) == "completed" || (IsTorrent(d) && StatusOf(d) == "seeding");
+
+    public static bool CanSeedAgain(Download d) => IsTorrent(d) && StatusOf(d) == "completed";
+
     public static bool CanResume(Download d) =>
         !d.NeedsReview && StatusOf(d) is "paused" or "queued" or "scheduled" or "failed" or "cancelled";
 
     public static bool CanPause(Download d) =>
-        !d.NeedsReview && StatusOf(d) is "downloading" or "connecting" or "queued" or "scheduled" or "assembling";
+        (!d.NeedsReview && StatusOf(d) is "downloading" or "connecting" or "queued" or "scheduled" or "assembling")
+        || (IsTorrent(d) && StatusOf(d) is "metadata" or "checking" or "seeding");
 
     public static bool Matches(Download d, string filter, string? category, string search)
     {
         var status = StatusOf(d);
-        if (filter == "completed" && status != "completed") return false;
-        if (filter == "unfinished" && status == "completed") return false;
+        if (filter == "completed" && !IsFinished(d)) return false;
+        if (filter == "unfinished" && IsFinished(d)) return false;
         if (filter == "queued" && status is not ("queued" or "scheduled" or "paused")) return false;
+        if (filter is "torrents" or "torrentsDownloading" or "torrentsSeeding" && !IsTorrent(d)) return false;
+        if (filter == "torrentsDownloading" && IsFinished(d)) return false;
+        if (filter == "torrentsSeeding" && status != "seeding") return false;
         if (!string.IsNullOrEmpty(category) && CategoryOf(d) != category) return false;
         return string.IsNullOrEmpty(search)
             || $"{d.Filename} {d.Url}".Contains(search, StringComparison.OrdinalIgnoreCase);
