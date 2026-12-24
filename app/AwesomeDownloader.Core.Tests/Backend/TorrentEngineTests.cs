@@ -549,7 +549,7 @@ public sealed class TorrentEngineTests : TorrentTestBase
     public async Task UncleanExitCostsAtMostARecheck()
     {
         var (torrent, data, _) = Create(Dir("source"), ("a.bin", 24 * MiB));
-        var seeder = await StartSeeder(uploadLimitKbps: 4096);
+        var seeder = await StartSeeder(uploadLimitKbps: 1024);
         await Seed(seeder, torrent, data);
         var first = await Start("downloader");
         var id = await Download(first, torrent, Dir("saved"), seeder);
