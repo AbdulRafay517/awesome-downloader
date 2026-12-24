@@ -327,7 +327,14 @@ internal sealed partial class TorrentEngine : IAsyncDisposable
             r.Pending = false;
             e.Metadata = null;
         }
-        await CarryOutAsync(e);
+        // An error would tell the caller that the torrent was not added. PersistAsync leaves _unsaved set, so the next tick
+        // saves it, and starts it too.
+        try { await CarryOutAsync(e); }
+        catch (Exception ex)
+        {
+            Trace.TraceError($"Torrents were not saved: {ex}");
+            RaiseChanged();
+        }
         return e.Record.Id;
     }
 
@@ -348,8 +355,13 @@ internal sealed partial class TorrentEngine : IAsyncDisposable
         lock (_gate)
         {
             // An inspection that failed since its last poll is gone already.
-            if (action == "remove" && _failures.Remove(id)) return;
+            if (action is "remove" or "discard" && _failures.Remove(id)) return;
             e = _entries.Find(x => x.Record.Id == id);
+        }
+        if (action == "discard")
+        {
+            if (e is not null) Discard(e);
+            return;
         }
         if (e is null) throw new InvalidOperationException("Torrent not found.");
         switch (action)

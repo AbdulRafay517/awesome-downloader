@@ -69,16 +69,19 @@ internal sealed partial class TorrentEngine
         if (File.Exists(path)) File.Delete(path);
     }
 
+    // Drops an inspection. False, and nothing happens, for a torrent that is confirmed or gone.
+    private bool Discard(Entry e)
+    {
+        lock (_gate)
+            if (!e.Record.Pending || !_entries.Remove(e)) return false;
+        // Not under _gate: this runs what waits for it.
+        e.Fetch?.Cancel();
+        return true;
+    }
+
     private async Task RemoveAsync(Entry e, bool deleteData)
     {
-        bool isPending;
-        lock (_gate) isPending = e.Record.Pending && _entries.Remove(e);
-        if (isPending)
-        {
-            // Not under _gate: this runs what waits for it.
-            e.Fetch?.Cancel();
-            return;
-        }
+        if (Discard(e)) return;
         await WorkAsync(e, async () =>
         {
             var r = e.Record;

@@ -95,8 +95,10 @@ public sealed class TorrentActionTests : TorrentTestBase
         Assert.Equal(["a.bin"], Directory.GetFiles(Path.Combine(data, "fixture")).Select(Path.GetFileName));
     }
 
-    [Fact]
-    public async Task RemoveOfAPendingInspectionLeavesNothingBehind()
+    [Theory]
+    [InlineData("remove")]
+    [InlineData("discard")]
+    public async Task EndingAPendingInspectionLeavesNothingBehind(string action)
     {
         var (torrent, data, hash) = Create(Dir("source"), ("a.bin", 1000), ("b.bin", 1000));
         var engine = await Start("engine");
@@ -104,7 +106,7 @@ public sealed class TorrentActionTests : TorrentTestBase
         foreach (var address in new[] { torrent, source })
         {
             var token = (await engine.InspectAsync(Json(new { source = address }))).Token;
-            await Act(engine, token, "remove", new { deleteData = true });
+            await Act(engine, token, action, new { deleteData = true });
             Assert.Equal("This torrent is no longer available.", await Message(() => engine.InspectAsync(Json(new { token }))));
         }
         Assert.Empty(engine.Snapshot());
@@ -117,10 +119,55 @@ public sealed class TorrentActionTests : TorrentTestBase
         Assert.False((await engine.InspectAsync(Json(new { token = again }))).Ready);
 
         // The same goes for adding the torrent from a file instead.
-        await Act(engine, again, "remove");
+        await Act(engine, again, action);
         var id = await Add(engine, torrent, data);
         Assert.Null(Get(engine, id).Error);
         await WaitFor(engine, id, "seeding", 60);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DiscardLeavesAConfirmedTorrentAlone(bool isRunning)
+    {
+        (string, int)[] files = [("a.bin", 50000), (@"sub\b.bin", 60000)];
+        var (torrent, data, hash) = Create(Dir("source"), files);
+        var expected = Create(Dir("copy"), files).DataDirectory;
+        var engine = await Start("engine", new { stopRatio = 0 });
+        var id = isRunning ? await Seed(engine, torrent, data) : await Add(engine, torrent, data, queueOnly: true);
+        var state = StateFilesOf("engine", hash);
+
+        await Act(engine, id, "discard", new { deleteData = true });
+        Assert.Equal((isRunning ? "seeding" : "paused", data), (Get(engine, id).Status, Get(engine, id).Directory));
+        Assert.Equal(isRunning ? TorrentState.Seeding : null, engine.ManagerOf(id)?.State);
+        Assert.Equal(state, StateFilesOf("engine", hash));
+        AssertSameFiles(expected, data);
+        await engine.DisposeAsync();
+        Assert.Equal(id, Assert.Single((await Start("engine")).Snapshot()).Id);
+    }
+
+    [Fact]
+    public async Task DiscardOfWhatIsAlreadyGoneDoesNothing()
+    {
+        const string gone = "This torrent is no longer available.";
+        var list = Dir("list.p2p");
+        await File.WriteAllTextAsync(list, "", TestContext.Current.CancellationToken);
+        var engine = await Start("engine", new { blocklistPath = list });
+        await Act(engine, "nope", "discard");
+
+        var token = (await engine.InspectAsync(Json(new { source = Create(Dir("source"), ("a.bin", 1000)).TorrentPath }))).Token;
+        await Act(engine, token, "discard");
+        await Act(engine, token, "discard");
+
+        // Without its blocklist MonoTorrent does not start, which fails the inspection of a link.
+        File.Delete(list);
+        var failed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        engine.Changed += () => failed.TrySetResult();
+        token = (await engine.InspectAsync(Json(new { source = $"magnet:?xt=urn:btih:{new string('1', 40)}" }))).Token;
+        await failed.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await Act(engine, token, "discard");
+        Assert.Equal(gone, await Message(() => engine.InspectAsync(Json(new { token }))));
+        Assert.Empty(engine.Snapshot());
     }
 
     [Fact]

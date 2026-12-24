@@ -248,6 +248,30 @@ public sealed class TorrentEngineTests : TorrentTestBase
     }
 
     [Fact]
+    public async Task AddSucceedsWhenTheStateCannotBeSavedYet()
+    {
+        var engine = await Start("engine");
+        var token = (await engine.InspectAsync(Json(new { source = Create(Dir("source"), ("a.bin", 1000)).TorrentPath }))).Token;
+        var isListed = false;
+        engine.Changed += () => isListed |= engine.Snapshot().Any(t => t.Id == token);
+        var state = Path.Combine(Dir("engine"), "torrents.json");
+        using (var held = new StreamReader(File.Open(state, FileMode.Open, FileAccess.Read, FileShare.None)))
+        {
+            Assert.Equal(token, await engine.AddAsync(Json(new { token, directory = Dir("saved"), queueOnly = true })));
+            Assert.True(isListed);
+            Assert.Equal("paused", Get(engine, token).Status);
+            Assert.DoesNotContain(token, await held.ReadToEndAsync(TestContext.Current.CancellationToken));
+        }
+        bool IsSaved()
+        {
+            try { return File.ReadAllText(state).Contains(token); }
+            // A tick is replacing the file right now.
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
+        }
+        await EngineFixture.Until(IsSaved);
+    }
+
+    [Fact]
     public async Task QueueOnlyAndScheduledDoNotStart()
     {
         var engine = await Start("engine");

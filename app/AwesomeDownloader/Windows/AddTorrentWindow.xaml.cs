@@ -13,7 +13,7 @@ public sealed partial class AddTorrentWindow : Window
     // The inspection this window must still confirm or discard: null before it exists, while it is being added and after either.
     private string? _token;
     private TorrentFileTree? _files;
-    private bool _ended, _browsed;
+    private bool _ended, _closed, _browsed;
 
     public AddTorrentWindow(string source)
     {
@@ -22,7 +22,11 @@ public sealed partial class AddTorrentWindow : Window
         AppWindow.SetIcon(AppPaths.IconPath);
         WindowChrome.Apply(this);
         WindowSizing.Apply(this, 600, 560, 520, 460);
-        Closed += (_, _) => _ = DiscardAsync();
+        Closed += (_, _) =>
+        {
+            _closed = true;
+            _ = DiscardAsync();
+        };
         SaveTo.Text = App.Current.Snapshot?.Settings.DefaultDirectory ?? "";
         Root.Loaded += OnLoaded;
     }
@@ -120,17 +124,19 @@ public sealed partial class AddTorrentWindow : Window
         };
         if (SelectedCategory is { } category) data["category"] = category;
         if (scheduledAt is not null) data["scheduledAt"] = scheduledAt;
-        // Confirmed: from here closing the window must not remove the torrent and its data, unless adding it fails.
+        // Confirmed: from here closing the window does not take that back, unless adding the torrent fails.
         _token = null;
         UpdateSelection();
         string id;
         try { id = await App.Current.Backend.CallAsync<string>("torrentAdd", data); }
-        catch
+        catch (Exception e)
         {
             _token = token;
             if (_ended) await DiscardAsync();
             UpdateSelection();
-            throw;
+            if (!_closed) throw;
+            await App.Current.ShowDialogAsync("Could not add torrent", e.Message, "OK");
+            return;
         }
         App.Current.ShowTorrent(id);
         if (!_ended) Close();
@@ -142,10 +148,9 @@ public sealed partial class AddTorrentWindow : Window
         _ended = true;
         if (_token is not { } id) return;
         _token = null;
-        // An add that reported a failure can still have gone through; removing it now would delete files the user may already have had.
-        if (App.Current.Snapshot?.Torrents?.Any(t => t.Id == id) == true) return;
-        try { await App.Current.Backend.CallAsync("torrentAction", new { id, action = "remove", deleteData = true }); }
-        catch { /* The inspection failed or the backend closed first, and it is gone either way. */ }
+        // Never "remove": this leaves a confirmed torrent and its files alone, whatever happened to the add.
+        try { await App.Current.Backend.CallAsync("torrentAction", new { id, action = "discard" }); }
+        catch (Exception e) { App.Log("Discarding an unconfirmed torrent failed", e); }
     }
 
     // An exception escaping async void would end the process.

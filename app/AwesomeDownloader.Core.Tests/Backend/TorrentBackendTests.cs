@@ -115,6 +115,17 @@ public sealed class TorrentBackendTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task DiscardKeepsAConfirmedTorrent()
+    {
+        var host = await StartOffline();
+        var (torrentPath, data, _) = TorrentFixture.Create(Dir("fixture"), ("a.bin", 40000));
+        var id = await Add(host, torrentPath, data, queueOnly: true);
+        await host.CallAsync("torrentAction", new { id, action = "discard" }, Ct);
+        Assert.Equal(id, Assert.Single(await Torrents(host)).Id);
+        Assert.True(File.Exists(Path.Combine(data, "a.bin")));
+    }
+
+    [Fact]
     public async Task TorrentSettingsUpdatePersists()
     {
         var host = await Start();
