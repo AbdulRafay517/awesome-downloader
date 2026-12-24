@@ -12,8 +12,9 @@ All notable changes to this fork are recorded here. The format follows
   add-torrent window, where you choose the files, folder and category.
 - Magnet links and `.torrent` files can be opened from Windows and the browser, and
   a `.torrent` file that finishes downloading opens the add-torrent window. The
-  installed app takes over magnet links from another torrent client while **Open magnet
-  links and .torrent files with Awesome Downloader** is on, which is the default.
+  installed app registers for them while **Open magnet links and .torrent files with
+  Awesome Downloader** is on, which is the default. If another torrent client is
+  registered too, choose Awesome Downloader once under **Settings → Apps → Default apps**.
 - **Add URL** accepts magnet links and has an **Open torrent file…** button.
 - **Torrents**, **Downloading** and **Seeding** views in the sidebar, with upload
   speed, seeds and peers, and ratio columns.

@@ -162,7 +162,11 @@ public partial class App : Application
     public void SyncTorrentRegistration(bool enabled)
     {
         if (_backendOptions?.Packaged != true) return;
-        try { TorrentRegistration.Sync(enabled, _backendOptions.AppExe); }
+        try
+        {
+            TorrentRegistration.Sync(enabled, _backendOptions.AppExe);
+            SHChangeNotify(ShcneAssocChanged, 0, IntPtr.Zero, IntPtr.Zero);
+        }
         catch (Exception e) { Log("Torrent link registration failed", e); }
     }
 
@@ -399,6 +403,10 @@ public partial class App : Application
     private Task CheckForUpdatesInBackgroundAsync() => _updates?.CheckAsync(manual: false) ?? Task.CompletedTask;
 
     private const uint MbIconError = 0x10;
+    private const int ShcneAssocChanged = 0x08000000;
+
+    [DllImport("shell32.dll")]
+    private static extern void SHChangeNotify(int eventId, uint flags, IntPtr item1, IntPtr item2);
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "MessageBoxW")]
     private static extern int MessageBox(IntPtr hwnd, string text, string caption, uint type);

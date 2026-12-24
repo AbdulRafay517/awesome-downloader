@@ -7,10 +7,16 @@ public static partial class TorrentRegistration
 {
     public const string Flag = "--torrent";
     private const string ProgId = "AwesomeDownloader.Torrent";
+    private const string MagnetProgId = "AwesomeDownloader.Magnet";
+    private const string AppName = "Awesome Downloader";
     private const string CommandKey = @"\shell\open\command";
 
-    public static void Sync(bool enabled, string exePath, string classesRoot = @"Software\Classes")
+    public static void Sync(bool enabled, string exePath, string softwareRoot = "Software")
     {
+        var classesRoot = $@"{softwareRoot}\Classes";
+        var magnetProgId = $@"{classesRoot}\{MagnetProgId}";
+        var capabilities = $@"{softwareRoot}\AwesomeDownloader\Capabilities";
+        var registered = $@"{softwareRoot}\RegisteredApplications";
         var progId = $@"{classesRoot}\{ProgId}";
         var openWith = $@"{classesRoot}\.torrent\OpenWithProgids";
         var magnet = $@"{classesRoot}\magnet";
@@ -24,8 +30,20 @@ public static partial class TorrentRegistration
             Set(magnet, "", "URL:Magnet link");
             Set(magnet, "URL Protocol", "");
             Set(magnet + CommandKey, "", command);
+            // Settings > Default apps offers only registered applications. Without this another client keeps magnet links.
+            Set(magnetProgId, "", "URL:Magnet link");
+            Set(magnetProgId, "URL Protocol", "");
+            Set(magnetProgId + CommandKey, "", command);
+            Set(capabilities, "ApplicationName", AppName);
+            Set(capabilities, "ApplicationDescription", "Downloads files and torrents.");
+            Set($@"{capabilities}\URLAssociations", "magnet", MagnetProgId);
+            Set($@"{capabilities}\FileAssociations", ".torrent", ProgId);
+            Set(registered, AppName, capabilities);
             return;
         }
+        Registry.CurrentUser.DeleteSubKeyTree(magnetProgId, throwOnMissingSubKey: false);
+        Registry.CurrentUser.DeleteSubKeyTree(capabilities, throwOnMissingSubKey: false);
+        using (var key = Registry.CurrentUser.OpenSubKey(registered, writable: true)) key?.DeleteValue(AppName, throwOnMissingValue: false);
         Registry.CurrentUser.DeleteSubKeyTree(progId, throwOnMissingSubKey: false);
         using (var key = Registry.CurrentUser.OpenSubKey(openWith, writable: true)) key?.DeleteValue(ProgId, throwOnMissingValue: false);
         // Another client may have taken magnet links since; its key stays.

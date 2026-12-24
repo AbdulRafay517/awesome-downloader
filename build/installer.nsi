@@ -271,6 +271,8 @@ Section "Uninstall"
   ${IfNot} ${isUpdated}
     DeleteRegKey HKCU "Software\Classes\AwesomeDownloader.Torrent"
     DeleteRegValue HKCU "Software\Classes\.torrent\OpenWithProgids" "AwesomeDownloader.Torrent"
+    DeleteRegKey HKCU "Software\Classes\AwesomeDownloader.Magnet"
+    DeleteRegValue HKCU "Software\RegisteredApplications" "${PRODUCT_NAME}"
     ; Another torrent client may own magnet links. Our command starts with the quoted path of an exe in $INSTDIR.
     ReadRegStr $R0 HKCU "Software\Classes\magnet\shell\open\command" ""
     StrLen $R1 '"$INSTDIR\'

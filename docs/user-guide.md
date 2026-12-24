@@ -193,7 +193,7 @@ Select one torrent to see its details under the list. Drag the pane's top edge t
 
 While **Open magnet links and .torrent files with Awesome Downloader** is on, which it is unless you turn it off, the installed app registers itself with Windows each time it starts.
 
-- **Magnet links:** the app takes them over from any other torrent client. Turning the option off does not give them back. To return to the other client, turn the option off and then set that client as the handler in its own settings. If Windows still opens another app, that app is set as the default for magnet links under **Settings → Apps → Default apps**; change it there.
+- **Magnet links:** the app takes them over from any other torrent client. Turning the option off does not give them back. To return to the other client, turn the option off and then set that client as the handler in its own settings. If another client has registered itself with Windows, links can keep opening there until you choose Awesome Downloader once under **Settings → Apps → Default apps** (search for `magnet`, and `.torrent` for files).
 - **`.torrent` files:** the app is added to **Open with**. If Windows opens them with another app, right-click a file, choose **Open with → Choose another app**, and pick Awesome Downloader.
 - **`.torrent` files on a network share** (a path that starts with `\\`) can't be opened this way. Add them from inside the app with **Add URL → Open torrent file…**.
 

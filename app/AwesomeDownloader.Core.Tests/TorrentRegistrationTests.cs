@@ -8,9 +8,11 @@ public sealed class TorrentRegistrationTests : IDisposable
     private const string Exe = @"C:\A\app.exe";
     private const string Command = "\"C:\\A\\app.exe\" --torrent \"%1\"";
     private const string ForeignCommand = "\"C:\\Program Files\\qBittorrent\\qbittorrent.exe\" \"%1\"";
-    private readonly string _root = $@"Software\AwesomeDownloaderTests\{Guid.NewGuid():N}";
+    // Stands in for HKCU\Software; the file associations below it are under Classes.
+    private readonly string _software = $@"Software\AwesomeDownloaderTests\{Guid.NewGuid():N}";
+    private string _root => $@"{_software}\Classes";
 
-    public void Dispose() => Registry.CurrentUser.DeleteSubKeyTree(_root, throwOnMissingSubKey: false);
+    public void Dispose() => Registry.CurrentUser.DeleteSubKeyTree(_software, throwOnMissingSubKey: false);
 
     private object? Read(string path, string name = "")
     {
@@ -52,7 +54,7 @@ public sealed class TorrentRegistrationTests : IDisposable
     [Fact]
     public void EnablingWritesTheHandlerKeys()
     {
-        TorrentRegistration.Sync(true, Exe, _root);
+        TorrentRegistration.Sync(true, Exe, _software);
 
         Assert.Equal(Command, Read(@"AwesomeDownloader.Torrent\shell\open\command"));
         Assert.Equal("", Read(@".torrent\OpenWithProgids", "AwesomeDownloader.Torrent"));
@@ -61,14 +63,54 @@ public sealed class TorrentRegistrationTests : IDisposable
         Assert.Equal(Command, Read(@"magnet\shell\open\command"));
     }
 
+    private object? ReadSoftware(string path, string name)
+    {
+        using var key = Registry.CurrentUser.OpenSubKey($@"{_software}\{path}");
+        return key?.GetValue(name);
+    }
+
+    // Without this, Settings > Default apps does not offer the app, so another client keeps magnet links.
+    [Fact]
+    public void EnablingOffersTheAppInDefaultApps()
+    {
+        TorrentRegistration.Sync(true, Exe, _software);
+
+        var capabilities = @"AwesomeDownloader\Capabilities";
+        Assert.Equal($@"{_software}\{capabilities}", ReadSoftware("RegisteredApplications", "Awesome Downloader"));
+        Assert.Equal("Awesome Downloader", ReadSoftware(capabilities, "ApplicationName"));
+        Assert.NotNull(ReadSoftware(capabilities, "ApplicationDescription"));
+        Assert.Equal("AwesomeDownloader.Magnet", ReadSoftware($@"{capabilities}\URLAssociations", "magnet"));
+        Assert.Equal("AwesomeDownloader.Torrent", ReadSoftware($@"{capabilities}\FileAssociations", ".torrent"));
+        Assert.Equal("URL:Magnet link", Read("AwesomeDownloader.Magnet"));
+        Assert.Equal("", Read("AwesomeDownloader.Magnet", "URL Protocol"));
+        Assert.Equal(Command, Read(@"AwesomeDownloader.Magnet\shell\open\command"));
+    }
+
+    [Fact]
+    public void DisablingWithdrawsTheAppFromDefaultApps()
+    {
+        // Other applications register in the same key, and the installer keeps its own values beside ours.
+        using (var key = Registry.CurrentUser.CreateSubKey($@"{_software}\RegisteredApplications")) key.SetValue("qBittorrent", "x");
+        using (var key = Registry.CurrentUser.CreateSubKey($@"{_software}\AwesomeDownloader")) key.SetValue("InstallLocation", "x");
+        TorrentRegistration.Sync(true, Exe, _software);
+
+        TorrentRegistration.Sync(false, Exe, _software);
+
+        Assert.Null(ReadSoftware("RegisteredApplications", "Awesome Downloader"));
+        Assert.Equal("x", ReadSoftware("RegisteredApplications", "qBittorrent"));
+        Assert.Equal("x", ReadSoftware("AwesomeDownloader", "InstallLocation"));
+        Assert.Null(Registry.CurrentUser.OpenSubKey($@"{_software}\AwesomeDownloader\Capabilities"));
+        Assert.Empty(Dump("AwesomeDownloader.Magnet"));
+    }
+
     [Fact]
     public void DisablingRemovesOnlyOurKeys()
     {
         Write(".torrent", "", "qBittorrent.File.Torrent");
         Write(@".torrent\OpenWithProgids", "qBittorrent.File.Torrent", "");
-        TorrentRegistration.Sync(true, Exe, _root);
+        TorrentRegistration.Sync(true, Exe, _software);
 
-        TorrentRegistration.Sync(false, Exe.ToUpperInvariant(), _root);
+        TorrentRegistration.Sync(false, Exe.ToUpperInvariant(), _software);
 
         Assert.Empty(Dump("AwesomeDownloader.Torrent"));
         Assert.Empty(Dump("magnet"));
@@ -83,7 +125,7 @@ public sealed class TorrentRegistrationTests : IDisposable
         WriteForeignMagnet();
         var before = Dump();
 
-        TorrentRegistration.Sync(false, Exe, _root);
+        TorrentRegistration.Sync(false, Exe, _software);
 
         Assert.Equal(before, Dump());
     }
@@ -91,8 +133,9 @@ public sealed class TorrentRegistrationTests : IDisposable
     [Fact]
     public void DisablingWithNothingRegisteredCreatesNothing()
     {
-        TorrentRegistration.Sync(false, Exe, _root);
+        TorrentRegistration.Sync(false, Exe, _software);
         Assert.Empty(Dump());
+        Assert.Null(Registry.CurrentUser.OpenSubKey(_software));
     }
 
     [Fact]
@@ -100,7 +143,7 @@ public sealed class TorrentRegistrationTests : IDisposable
     {
         WriteForeignMagnet();
 
-        TorrentRegistration.Sync(true, Exe, _root);
+        TorrentRegistration.Sync(true, Exe, _software);
 
         Assert.Equal("URL:Magnet link", Read("magnet"));
         Assert.Equal(Command, Read(@"magnet\shell\open\command"));
@@ -115,7 +158,7 @@ public sealed class TorrentRegistrationTests : IDisposable
         Write(@"magnet\shell\other\command", "", ForeignCommand);
         Write(@"magnet\shell\open\command", "DelegateExecute", "{00000000-0000-0000-0000-000000000001}");
 
-        TorrentRegistration.Sync(true, Exe, _root);
+        TorrentRegistration.Sync(true, Exe, _software);
 
         var magnet = $@"{_root}\magnet";
         Assert.Equal(
@@ -133,10 +176,10 @@ public sealed class TorrentRegistrationTests : IDisposable
     [Fact]
     public void SyncIsIdempotent()
     {
-        TorrentRegistration.Sync(true, Exe, _root);
+        TorrentRegistration.Sync(true, Exe, _software);
         var first = Dump();
 
-        TorrentRegistration.Sync(true, Exe, _root);
+        TorrentRegistration.Sync(true, Exe, _software);
 
         Assert.Equal(first, Dump());
     }
