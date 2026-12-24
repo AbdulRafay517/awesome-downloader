@@ -251,14 +251,14 @@ Open **Scheduler** to see what is planned, and choose **Add scheduled downloadâ€
 | Listening port | The port other peers connect to, chosen at random the first time. If another program is using it, the app uses a different one for the time being. |
 | Forward the port on my router automatically | Asks your router to let peers in, if it supports UPnP or NAT-PMP. |
 | Find peers with DHT | Finds peers without a tracker. Many magnet links need it. |
-| Exchange peers with other peers | Learns about more peers from the ones you are connected to. It is always used while a magnet link's file list is retrieved. |
+| Exchange peers with other peers | Learns about more peers from the ones you are connected to. Turning it off does not cover the time a magnet link's file list is retrieved. |
 | Find peers on my local network | Looks for peers on your own network. |
-| Encryption | **Prefer** uses it when the other side can. **Require** refuses peers that can't. **Disable** never uses it. |
+| Encryption | **Prefer encryption** uses it when the other side can. **Require encryption** refuses peers that can't. **Disable encryption** never uses it. |
 | IP blocklist file | A text file of addresses to refuse, one `name:start-end` range per line, such as `Example:192.0.2.0-192.0.2.255`. IPv4 only. |
 | Open magnet links and .torrent files with Awesome Downloader | See [Open torrents from Windows and the browser](#open-torrents-from-windows-and-the-browser). |
 | Open the add dialog when a .torrent file finishes downloading | Opens the add-torrent window for a `.torrent` file you downloaded with the app. |
 
-Changing the encryption or the blocklist briefly restarts your running torrents, so that the change also applies to peers already connected. The app reads the blocklist when it first needs it after starting, so restart the app after you edit the file. If the file is missing when the app starts, the option is cleared and nothing is blocked.
+Changing the encryption or the blocklist briefly restarts your running torrents, so that the change also applies to peers already connected. The app reads the blocklist when it first needs it after starting, so restart the app after you edit the file. If the file is missing when the app starts, the option is cleared and nothing is blocked; **Options** then says so.
 
 ## Updates
 

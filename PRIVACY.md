@@ -64,8 +64,10 @@ application contacts:
 Everyone taking part in the same torrent can see the user's IP address and which
 parts of the files the user has. The project developer receives none of this. DHT, peer
 exchange, local network discovery and port forwarding can be turned off in
-**Options**. Peer exchange is still used while a magnet link's file list is retrieved. The list of torrents, their settings and a copy of each torrent's
-`.torrent` data stay on the user's computer.
+**Options**. The option for peer exchange does not cover the retrieval of a magnet
+link's file list: the torrent library the application uses offers no setting for that
+step, so addresses of peers may be exchanged then. The list of torrents, their
+settings and a copy of each torrent's `.torrent` data stay on the user's computer.
 
 ## Software updates
 

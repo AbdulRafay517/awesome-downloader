@@ -39,7 +39,7 @@ User data lives in `%USERPROFILE%\.awesome-downloader`. Set `AWESOME_DOWNLOADER_
 
 ### How torrents run
 
-- **The MonoTorrent engine is created only when needed:** when a magnet link is opened, or when a torrent has to be checked, downloaded or seeded. A user without torrents gets no torrent port and no DHT. `torrents.json` is written at the first launch all the same, because the listening port is chosen once and kept.
+- **The MonoTorrent engine is created only when needed:** when a magnet link is opened, or when a torrent has to be checked, downloaded or seeded. It is closed again, with its port and the DHT, once no torrent needs it and no **Add torrent** window is open. A user without torrents gets no torrent port and no DHT. `torrents.json` is written at the first launch all the same, because the listening port is chosen once and kept.
 - **A record's status says what should be happening.** Once a second `TorrentEngine.Tick` starts or stops torrents to match, one job per torrent at a time. That is also how torrents carry on after a restart.
 - **An opened torrent is an inspection until the user confirms it.** `torrentInspect` returns a token, and `torrentAdd` or the `discard` action ends the inspection. Closing the add-torrent window sends `discard`, never `remove`, so it cannot delete a confirmed torrent or its files.
 - **Fast-resume data is saved by our code,** about once a minute and at every stop. MonoTorrent's own saving can make a stop throw. If a data file is newer than the fast-resume data, the app did not close cleanly and the torrent is checked in full.
