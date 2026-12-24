@@ -1,6 +1,7 @@
 using AwesomeDownloader.Core;
 using Microsoft.UI.Xaml;
 using Microsoft.Windows.Storage.Pickers;
+using Windows.Globalization.NumberFormatting;
 
 namespace AwesomeDownloader;
 
@@ -36,6 +37,8 @@ public sealed partial class OptionsWindow : Window
         MaxActive.Value = torrents.MaxActive;
         DownloadLimit.Value = torrents.DownloadLimitKbps;
         UploadLimit.Value = torrents.UploadLimitKbps;
+        // Explicit, so a ratio such as 1.25 shows and re-parses exactly.
+        StopRatio.NumberFormatter = new DecimalFormatter { IntegerDigits = 1, FractionDigits = 1, NumberRounder = new IncrementNumberRounder { Increment = 0.01 } };
         StopRatio.Value = torrents.StopRatio;
         StopMinutes.Value = torrents.StopMinutes;
         ListeningPort.Value = torrents.Port;
