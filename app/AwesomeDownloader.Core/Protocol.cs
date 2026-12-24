@@ -1,6 +1,7 @@
 namespace AwesomeDownloader.Core;
 
-public sealed record Snapshot(IReadOnlyList<Download> Downloads, Settings Settings, Integration Integration);
+public sealed record Snapshot(IReadOnlyList<Download> Downloads, Settings Settings, Integration Integration,
+    IReadOnlyList<TorrentInfo>? Torrents = null, TorrentSettings? TorrentSettings = null);
 
 public sealed record Download(
     string Id, string? Url, string? Filename, string? Directory, string? Path, string? Category,
