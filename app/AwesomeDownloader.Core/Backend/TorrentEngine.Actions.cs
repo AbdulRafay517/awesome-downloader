@@ -196,8 +196,9 @@ internal sealed partial class TorrentEngine
         var to = DataFiles(metadata, target);
         foreach (var (source, final) in from.Zip(to))
         {
-            // The rest follows at the next start.
-            if (_closing) return;
+            if (MovingFile is { } moving) await moving(source);
+            // The rest follows at the next start. Until then neither folder has all files, so the caller must not carry on.
+            if (_closing) throw new OperationCanceledException("The app is closing. The move will finish at the next start.");
             var partial = final + ".moving";
             if (File.Exists(source))
             {

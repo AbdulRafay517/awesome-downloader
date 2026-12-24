@@ -81,6 +81,8 @@ internal sealed partial class TorrentEngine : IAsyncDisposable
     public int? ListenPort => _listener?.LocalEndPoint?.Port;
 
     internal TimeSpan CheckpointInterval { get; set; } = TimeSpan.FromSeconds(60);
+    // For tests: runs before each file of a move, with its old path.
+    internal Func<string, Task>? MovingFile { get; set; }
 
     private string StatePath => Path.Combine(_dataDirectory, "torrents.json");
     private string CacheDirectory => Path.Combine(_dataDirectory, "torrent-cache");

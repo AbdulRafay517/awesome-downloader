@@ -371,6 +371,66 @@ public sealed class TorrentActionTests : TorrentTestBase
         Assert.Equal(6000, (await WaitFor(second, id, "seeding")).Downloaded);
     }
 
+    [Theory]
+    [InlineData("move")]
+    [InlineData("resume")]
+    public async Task MoveCutShortByClosingIsFinishedAtTheNextStart(string action)
+    {
+        var (torrent, data, _) = Create(Dir("source"), ("a.bin", 1000), ("b.bin", 2000), ("c.bin", 3000));
+        var (other, otherData, _) = Create(Dir("other"), ("other.bin", 1000));
+        var engine = await Start("engine", new { stopRatio = 0 });
+        // Keeps the MonoTorrent engine there, so that nothing but the unfinished move can hold the torrent back.
+        var otherId = await Seed(engine, other, otherData);
+        var id = await Seed(engine, torrent, data);
+        await Act(engine, id, "pause");
+        await engine.DisposeAsync();
+
+        var state = Path.Combine(Dir("engine"), "torrents.json");
+        async Task<TorrentRecord> Saved() => (await TorrentStore.LoadAsync(state)).Torrents.Single(r => r.Id == id);
+        string[] Names(string directory) => [.. Directory.GetFiles(directory, "*", SearchOption.AllDirectories).Select(f => Path.GetFileName(f)!).Order()];
+        var (_, records) = await TorrentStore.LoadAsync(state);
+        records.Single(r => r.Id == id).MovingTo = Dir("new");
+        await TorrentStore.SaveAsync(state, engine.Options, records);
+
+        // The start takes the move up again but gets no further than "a".
+        using (File.Open(Path.Combine(data, "fixture", "b.bin"), FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            engine = await Start("engine");
+            await WaitFor(engine, id, "error");
+        }
+        await WaitFor(engine, otherId, "seeding");
+        Assert.Equal(["a.bin"], Names(Dir("new")).Where(n => !n.EndsWith(".moving")));
+
+        // The next attempt moves "b". The app closes before "c".
+        engine.MovingFile = async source =>
+        {
+            if (Path.GetFileName(source) != "c.bin") return;
+            _ = engine.DisposeAsync().AsTask();
+            // Refused once the engine is closing.
+            while (await Record.ExceptionAsync(() => engine.UpdateOptionsAsync(Json(new { }))) is not ObjectDisposedException) await Task.Delay(15);
+        };
+        var failure = await Record.ExceptionAsync(() => Act(engine, id, action, new { directory = Dir("elsewhere") }));
+        await engine.DisposeAsync();
+        var saved = await Saved();
+        Assert.Equal("new", Path.GetFileName(saved.MovingTo));
+        Assert.Equal(data, saved.Directory);
+        Assert.Equal(["a.bin", "b.bin"], Names(Dir("new")));
+        Assert.Equal(["c.bin"], Names(data));
+        Assert.Null(engine.ManagerOf(id));
+        // The caller of a move learns that it did not happen.
+        if (action == "move") Assert.IsType<OperationCanceledException>(failure);
+        else Assert.Null(failure);
+
+        engine = await Start("engine");
+        await WaitFor(engine, id, t => t.Directory == Dir("new"), "the move to end");
+        Assert.Equal(["a.bin", "b.bin", "c.bin"], Names(Dir("new")));
+        Assert.False(Directory.Exists(Path.Combine(data, "fixture")));
+        Assert.False(Directory.Exists(Dir("elsewhere")));
+        await Act(engine, id, "resume");
+        Assert.Equal(6000, (await WaitFor(engine, id, "seeding")).Downloaded);
+        Assert.Null((await Saved()).MovingTo);
+    }
+
     [Fact]
     public async Task TrackersCanBeAddedEditedAndRemoved()
     {
@@ -392,6 +452,7 @@ public sealed class TorrentActionTests : TorrentTestBase
         Assert.Equal([own.Url], Urls());
         await Act(engine, id, "addTracker", new { url = $" {first} " });
         Assert.True(engine.Details(id).Trackers.Single(t => t.Url == first).Editable);
+        Assert.Equal("HonestTracker", engine.ManagerOf(id)!.TrackerManager.Tiers.SelectMany(t => t.Trackers).Single(t => t.Uri.OriginalString == first).GetType().Name);
         await Act(engine, id, "addTracker", new { url = first });
         Assert.Equal([own.Url, first], Urls());
         // It is announced to without being asked.
