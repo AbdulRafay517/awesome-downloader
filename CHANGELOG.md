@@ -6,6 +6,8 @@ All notable changes to this fork are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-24
+
 ### Added
 - Torrents: download and seed from magnet links and `.torrent` files, in the same
   list as file downloads. Nothing downloads until you press **Start** in the
@@ -120,7 +122,8 @@ show "Unknown publisher", and SmartScreen may warn on first run.
   a failed update-installer start is explained, and the install-folder guard also applies to upgrades.
 - Fixed a timing race in the scheduled-download test (#9).
 
-[Unreleased]: https://github.com/AbdulRafay517/awesome-downloader/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/AbdulRafay517/awesome-downloader/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/AbdulRafay517/awesome-downloader/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/AbdulRafay517/awesome-downloader/compare/v0.2.3...v0.3.0
 [0.2.3]: https://github.com/AbdulRafay517/awesome-downloader/compare/v0.2.2...v0.2.3
 [0.2.2]: https://github.com/AbdulRafay517/awesome-downloader/compare/v0.2.1...v0.2.2

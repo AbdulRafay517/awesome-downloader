@@ -1,6 +1,6 @@
 # Awesome Downloader privacy policy
 
-Effective date: December 23, 2026
+Effective date: December 24, 2026
 
 Awesome Downloader is a local desktop download manager with a companion browser
 extension. The project does not operate an analytics, advertising, account, or
