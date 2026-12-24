@@ -704,11 +704,12 @@ internal sealed partial class TorrentEngine : IAsyncDisposable
             TorrentManager? manager;
             lock (_gate) manager = _entries.Contains(e) ? e.Manager : null;
             if (manager is not { HashChecked: true }) return;
+            // Flushed first: pieces the data already lists may still wait to be written, and that write must not look newer.
+            var engine = Engine();
+            await engine.DiskManager.FlushAsync(manager);
             // Dated before it is collected: a piece that arrives meanwhile is newer, see LoadFastResumeAsync.
             var collectedAt = DateTime.UtcNow;
             var data = await manager.SaveFastResumeAsync();
-            var engine = Engine();
-            await engine.DiskManager.FlushAsync(manager);
             var path = engine.Settings.GetFastResumePath(manager.InfoHashes);
             await File.WriteAllBytesAsync(path + ".tmp", data.Encode());
             File.SetLastWriteTimeUtc(path + ".tmp", collectedAt);

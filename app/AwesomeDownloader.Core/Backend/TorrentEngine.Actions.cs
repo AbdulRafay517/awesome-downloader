@@ -238,6 +238,8 @@ internal sealed partial class TorrentEngine
             if (_closing) throw new OperationCanceledException("The app is closing. The move will finish at the next start.");
             // This one never left, so whatever has its name in the other folder is not ours.
             if (isUndo && File.Exists(final)) continue;
+            // A move that was cut short does not know which way it was going, so it never takes a file that is in its way.
+            if (File.Exists(source) && File.Exists(final)) throw new IOException($"There is already a file at {final}.");
             var partial = final + ".moving";
             if (File.Exists(source))
             {

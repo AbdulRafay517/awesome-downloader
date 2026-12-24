@@ -514,6 +514,31 @@ public sealed class TorrentActionTests : TorrentTestBase
         Assert.Equal(6000, (await WaitFor(second, id, "seeding")).Downloaded);
     }
 
+    [Fact]
+    public async Task InterruptedUndoLeavesAFileInItsWayAlone()
+    {
+        var (torrent, data, _) = Create(Dir("source"), ("a.bin", 1000), ("b.bin", 2000));
+        var first = await Start("engine", new { stopRatio = 0 });
+        var id = await Seed(first, torrent, data);
+        await Act(first, id, "pause");
+        await first.DisposeAsync();
+
+        // As if the app was killed while it put the files back: the record points the other way and someone's file has our name.
+        var obstacle = Path.Combine(Dir("new"), "fixture", "b.bin");
+        Directory.CreateDirectory(Path.GetDirectoryName(obstacle)!);
+        await File.WriteAllTextAsync(obstacle, "mine", TestContext.Current.CancellationToken);
+        var state = Path.Combine(Dir("engine"), "torrents.json");
+        var (_, records) = await TorrentStore.LoadAsync(state);
+        (records[0].Directory, records[0].MovingTo) = (Dir("new"), data);
+        await TorrentStore.SaveAsync(state, first.Options, records);
+
+        var second = await Start("engine");
+        var failed = await WaitFor(second, id, "error");
+        Assert.Equal($"There is already a file at {Path.Combine(data, "fixture", "b.bin")}.", failed.Error);
+        Assert.Equal("mine", await File.ReadAllTextAsync(obstacle, TestContext.Current.CancellationToken));
+        Assert.Equal(["a.bin", "b.bin"], Directory.GetFiles(Path.Combine(data, "fixture")).Select(Path.GetFileName).Order());
+    }
+
     [Theory]
     [InlineData("move")]
     [InlineData("resume")]
