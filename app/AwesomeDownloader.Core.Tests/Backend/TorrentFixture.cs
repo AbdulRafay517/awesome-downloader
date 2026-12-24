@@ -65,7 +65,8 @@ internal static class TorrentFixture
 
     public static string AsPrivate(string torrentPath) => Rewrite(torrentPath, info => info["private"] = new BEncodedNumber(1));
 
-    public static string WithTracker(string torrentPath, string url) => Rewrite(torrentPath, _ => { }, url);
+    // Several addresses make one group, which MonoTorrent treats as one tracker with stand-ins.
+    public static string WithTracker(string torrentPath, params string[] group) => Rewrite(torrentPath, _ => { }, group);
 
     // Options go in through the state file, so a restart on the same folder keeps them.
     public static async Task<TorrentEngine> StartEngine(string dataDir, object? options = null)
@@ -145,18 +146,20 @@ internal static class TorrentFixture
             catch (Exception e) when (e is SocketException or ObjectDisposedException) { }
         }
 
-        public Task HasPeer() => EngineFixture.Until(() => !_ports.IsEmpty);
+        public bool IsUsed => !_ports.IsEmpty;
+
+        public Task HasPeer() => EngineFixture.Until(() => IsUsed);
 
         public string Magnet(string infoHash) => $"magnet:?xt=urn:btih:{infoHash}&dn=From%20the%20link&tr={Uri.EscapeDataString(Url)}";
 
         public ValueTask DisposeAsync() => _server.DisposeAsync();
     }
 
-    private static string Rewrite(string torrentPath, Action<BEncodedDictionary> change, string? announce = null)
+    private static string Rewrite(string torrentPath, Action<BEncodedDictionary> change, string[]? trackers = null)
     {
         var torrent = BEncodedValue.Decode<BEncodedDictionary>(File.ReadAllBytes(torrentPath));
         change((BEncodedDictionary)torrent["info"]);
-        if (announce is not null) torrent["announce"] = new BEncodedString(announce);
+        if (trackers is not null) torrent["announce-list"] = new BEncodedList { new BEncodedList(trackers.Select(t => (BEncodedValue)new BEncodedString(t))) };
         var target = Path.Combine(Path.GetDirectoryName(torrentPath)!, Guid.NewGuid().ToString("N") + ".torrent");
         File.WriteAllBytes(target, torrent.Encode());
         return target;

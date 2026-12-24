@@ -10,6 +10,8 @@ internal sealed class TorrentRecord
     public string Name { get; set; } = "";
     public string? Magnet { get; set; }
     public string Directory { get; set; } = "";
+    // Set while the files are on their way from Directory to here.
+    public string? MovingTo { get; set; }
     public string Category { get; set; } = "Other";
     public string Status { get; set; } = "queued";
     public bool Sequential { get; set; }
