@@ -50,21 +50,23 @@ internal static class TorrentStore
         try
         {
             using var doc = JsonDocument.Parse(await File.ReadAllTextAsync(path));
-            JsonElement? options = null;
-            var torrents = new List<TorrentRecord>();
-            if (doc.RootElement.ValueKind == JsonValueKind.Object)
-            {
-                if (doc.RootElement.TryGetProperty("settings", out var s) && s.ValueKind == JsonValueKind.Object) options = s.Clone();
-                if (doc.RootElement.TryGetProperty("torrents", out var list) && list.ValueKind == JsonValueKind.Array)
-                    torrents.AddRange(list.EnumerateArray().Select(item => item.Deserialize<TorrentRecord>(Json)).OfType<TorrentRecord>());
-            }
-            return (options, torrents);
+            // Anything but the expected shape is an error: loaded as empty, it would be overwritten by the next save.
+            if (doc.RootElement.ValueKind != JsonValueKind.Object) throw new JsonException("The file does not hold a list of torrents.");
+            var options = Part(doc.RootElement, "settings", JsonValueKind.Object);
+            var torrents = Part(doc.RootElement, "torrents", JsonValueKind.Array)?.EnumerateArray().Select(item => item.Deserialize<TorrentRecord>(Json)).OfType<TorrentRecord>();
+            return (options?.Clone(), torrents?.ToList() ?? []);
         }
         catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException) { return (null, []); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
         {
             throw new InvalidOperationException($"Could not load torrents: {e.Message}", e);
         }
+    }
+
+    private static JsonElement? Part(JsonElement root, string key, JsonValueKind kind)
+    {
+        if (!root.TryGetProperty(key, out var part) || part.ValueKind == JsonValueKind.Null) return null;
+        return part.ValueKind == kind ? part : throw new JsonException($"\"{key}\" is not what it should be.");
     }
 
     public static async Task SaveAsync(string path, TorrentOptions options, IReadOnlyList<TorrentRecord> torrents)

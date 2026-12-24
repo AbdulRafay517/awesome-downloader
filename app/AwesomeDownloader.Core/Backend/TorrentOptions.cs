@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace AwesomeDownloader.Core.Backend;
 
@@ -10,7 +11,7 @@ internal sealed class TorrentOptions
     public int UploadLimitKbps { get; set; }
     public double StopRatio { get; set; } = 1.0;
     public int StopMinutes { get; set; }
-    public int Port { get; set; }
+    public int Port { get; set; } = Random.Shared.Next(49152, 65536);
     public bool PortForwarding { get; set; } = true;
     public bool Dht { get; set; } = true;
     public bool PeerExchange { get; set; } = true;
@@ -20,7 +21,8 @@ internal sealed class TorrentOptions
     public bool HandleLinks { get; set; } = true;
     public bool OpenDownloadedTorrents { get; set; } = true;
 
-    public static TorrentOptions Defaults() => new() { Port = Random.Shared.Next(49152, 65536) };
+    // A blocklist that was gone when the app started. The Options window says so until the options are saved there.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? MissingBlocklist { get; set; }
 
     public TorrentOptions Clone() => (TorrentOptions)MemberwiseClone();
 
@@ -51,6 +53,7 @@ internal sealed class TorrentOptions
             var path = blocklist.ValueKind == JsonValueKind.String ? blocklist.GetString() : null;
             if (path != "" && (!Path.IsPathFullyQualified(path ?? "") || !File.Exists(path))) throw new InvalidOperationException("Choose an existing blocklist file.");
             next.BlocklistPath = path == "" ? "" : Path.GetFullPath(path!);
+            next.MissingBlocklist = patch.TryGetProperty("missingBlocklist", out var missing) && missing.ValueKind == JsonValueKind.String ? missing.GetString() : null;
         }
         next.HandleLinks = Flag(patch, "handleLinks") ?? next.HandleLinks;
         next.OpenDownloadedTorrents = Flag(patch, "openDownloadedTorrents") ?? next.OpenDownloadedTorrents;

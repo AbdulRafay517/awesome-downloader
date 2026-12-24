@@ -30,8 +30,13 @@ public sealed class TorrentActionTests : TorrentTestBase
 
     private string ResumeFile(string engine, string hash) => Path.Combine(Dir(engine), "torrent-cache", "fastresume", hash.ToUpperInvariant() + ".fresume");
 
-    // The rate limit of a MonoTorrent engine only works from its second tick on.
-    private static Task LimitsApply() => Task.Delay(1300, TestContext.Current.CancellationToken);
+    // The rate limit of a MonoTorrent engine only works from its second tick on; it reports each one.
+    private static async Task LimitsApply(TorrentEngine engine, string id)
+    {
+        var ticks = 0;
+        engine.ManagerOf(id)!.Engine!.StatsUpdate += (_, _) => Interlocked.Increment(ref ticks);
+        await EngineFixture.Until(() => Volatile.Read(ref ticks) >= 3);
+    }
 
     private static async Task<long> ProgressAfter3Seconds(TorrentEngine engine, string id)
     {
@@ -101,11 +106,30 @@ public sealed class TorrentActionTests : TorrentTestBase
         Assert.Empty(engine.Snapshot());
         Assert.Equal(2, Directory.GetFiles(data + "-away", "*", SearchOption.AllDirectories).Length);
 
+        // Never started, and its folder was never made.
+        await Act(engine, await Add(engine, torrent, Dir("never"), queueOnly: true), "remove", new { deleteData = true });
+        Assert.Empty(engine.Snapshot());
+        Assert.False(Directory.Exists(Dir("never")));
+
         // Never started, so there is a folder but no file.
         Directory.CreateDirectory(Dir("saved"));
         await Act(engine, await Add(engine, torrent, Dir("saved"), queueOnly: true), "remove", new { deleteData = true });
         Assert.Empty(engine.Snapshot());
         Assert.True(Directory.Exists(Dir("saved")));
+    }
+
+    [Fact]
+    public async Task RemoveWithDataNeedsTheFileList()
+    {
+        var (torrent, data, hash) = Create(Dir("source"), ("a.bin", 1000), ("b.bin", 2000));
+        var engine = await Start("engine");
+        var id = await Add(engine, torrent, data, queueOnly: true);
+        File.Delete(TorrentStore.MetadataPath(Dir("engine"), hash));
+        Assert.Equal("This torrent's file list is gone, so it can only be deleted without its files.",
+            await Message(() => Act(engine, id, "remove", new { deleteData = true })));
+        await Act(engine, id, "remove", new { deleteData = false });
+        Assert.Empty(engine.Snapshot());
+        Assert.Equal(2, Directory.GetFiles(data, "*", SearchOption.AllDirectories).Length);
     }
 
     [Fact]
@@ -127,10 +151,12 @@ public sealed class TorrentActionTests : TorrentTestBase
     {
         var (torrent, data, hash) = Create(Dir("source"), ("a.bin", 1000), ("b.bin", 1000));
         var engine = await Start("engine");
-        var source = $"magnet:?xt=urn:btih:{hash}&tr={Uri.EscapeDataString("http://127.0.0.1:1/announce")}";
+        await using var tracker = new Tracker(isSilent: true);
+        var source = tracker.Magnet(hash);
         foreach (var address in new[] { torrent, source })
         {
             var token = (await engine.InspectAsync(Json(new { source = address }))).Token;
+            if (address == source) await EngineFixture.Until(() => tracker.Started == 1);
             await Act(engine, token, action, new { deleteData = true });
             Assert.Equal("This torrent is no longer available.", await Message(() => engine.InspectAsync(Json(new { token }))));
         }
@@ -140,7 +166,9 @@ public sealed class TorrentActionTests : TorrentTestBase
 
         // MonoTorrent holds on to the cancelled link until its tracker answers. Looking at it again must wait, not fail.
         var again = (await engine.InspectAsync(Json(new { source }))).Token;
-        await Task.Delay(1000, TestContext.Current.CancellationToken);
+        Assert.False((await engine.InspectAsync(Json(new { token = again }))).Ready);
+        tracker.Answer();
+        await EngineFixture.Until(() => tracker.Started == 2);
         Assert.False((await engine.InspectAsync(Json(new { token = again }))).Ready);
 
         // The same goes for adding the torrent from a file instead.
@@ -248,12 +276,27 @@ public sealed class TorrentActionTests : TorrentTestBase
 
         // Nothing runs, so what is on disk comes from the fast-resume data.
         var second = await Start("engine");
-        var order = second.Details(id).Files.Select(f => f.Path).ToArray();
+        var order = Details(second, id).Files.Select(f => f.Path).ToArray();
         await Act(second, id, "priorities", new { priorities = order.Select(p => p == "a.bin" ? "high" : "skip") });
         var stopped = Get(second, id);
         Assert.Equal(("completed", MiB, MiB), (stopped.Status, stopped.Size, stopped.Downloaded));
-        Assert.Equal(["high", "skip", "skip"], second.Details(id).Files.OrderBy(f => f.Path).Select(f => f.Priority));
+        Assert.Equal(["high", "skip", "skip"], Details(second, id).Files.OrderBy(f => f.Path).Select(f => f.Priority));
         Assert.False(second.IsRunning);
+    }
+
+    [Fact]
+    public async Task SkippingTheRestOfAPausedTorrentCompletesIt()
+    {
+        var (torrent, data, _) = Create(Dir("source"), ("a.bin", MiB), ("b.bin", 2 * MiB));
+        File.Delete(Path.Combine(data, "fixture", "b.bin"));
+        var engine = await Start("engine");
+        var id = await Add(engine, torrent, data);
+        await WaitFor(engine, id, t => t is { Status: "downloading", Downloaded: MiB }, "the check to end");
+        await Act(engine, id, "pause");
+        Assert.Null(Get(engine, id).CompletedAt);
+        await Act(engine, id, "priorities", new { priorities = Details(engine, id).Files.Select(f => f.Path == "a.bin" ? "normal" : "skip") });
+        Assert.Equal("completed", Get(engine, id).Status);
+        Assert.NotNull(Get(engine, id).CompletedAt);
     }
 
     [Fact]
@@ -274,7 +317,7 @@ public sealed class TorrentActionTests : TorrentTestBase
         await Act(engine, id, "priorities", new { priorities = new[] { "high", "skip" } });
         Assert.Equal("Choose at least one file.", await Message(() => Act(engine, id, "priorities", new { priorities = new[] { "skip", "skip" } })));
         Assert.Equal((1000L, "paused"), (Get(engine, id).Size, Get(engine, id).Status));
-        Assert.Equal(["high", "skip"], engine.Details(id).Files.Select(f => f.Priority));
+        Assert.Equal(["high", "skip"], Details(engine, id).Files.Select(f => f.Priority));
     }
 
     [Fact]
@@ -453,6 +496,32 @@ public sealed class TorrentActionTests : TorrentTestBase
     }
 
     [Fact]
+    public async Task MoveThatCannotBeUndoneSaysWhereTheFilesAre()
+    {
+        var (torrent, data, _) = Create(Dir("source"), ("a.bin", 1000), ("b.bin", 2000));
+        var engine = await Start("engine", new { stopRatio = 0 });
+        var id = await Seed(engine, torrent, data);
+        // "a" has moved when "b" turns out to be in use, and by then "a" is too.
+        List<FileStream> held = [];
+        engine.MovingFile = source =>
+        {
+            if (source == Path.Combine(data, "fixture", "b.bin"))
+                held.AddRange(new[] { source, Path.Combine(Dir("new"), "fixture", "a.bin") }.Select(f => File.Open(f, FileMode.Open, FileAccess.Read, FileShare.Read)));
+            return Task.CompletedTask;
+        };
+        var expected = $"The files could not be moved, and some could not be put back. They are in {data} and {Dir("new")}. ";
+        try
+        {
+            Assert.StartsWith(expected, await Message(() => Act(engine, id, "move", new { directory = Dir("new") })));
+            Assert.Equal("error", Get(engine, id).Status);
+            Assert.StartsWith(expected, Get(engine, id).Error);
+        }
+        finally { held.ForEach(f => f.Dispose()); }
+        await Act(engine, id, "resume");
+        Assert.Equal((data, 3000L), (Get(engine, id).Directory, (await WaitFor(engine, id, "seeding")).Downloaded));
+    }
+
+    [Fact]
     public async Task MoveSucceedsWhenTheStateCannotBeSavedYet()
     {
         var (torrent, data, _) = Create(Dir("source"), ("a.bin", 1000), ("b.bin", 2000));
@@ -608,7 +677,7 @@ public sealed class TorrentActionTests : TorrentTestBase
         var engine = await Start("engine");
         var id = await Add(engine, torrent, Dir("saved"));
         await WaitFor(engine, id, "downloading");
-        string[] Urls() => [.. engine.Details(id).Trackers.Select(t => t.Url)];
+        string[] Urls() => [.. Details(engine, id).Trackers.Select(t => t.Url)];
         async Task Restart()
         {
             await engine.DisposeAsync();
@@ -619,12 +688,12 @@ public sealed class TorrentActionTests : TorrentTestBase
 
         Assert.Equal([own.Url], Urls());
         await Act(engine, id, "addTracker", new { url = $" {first} " });
-        Assert.True(engine.Details(id).Trackers.Single(t => t.Url == first).Editable);
+        Assert.True(Details(engine, id).Trackers.Single(t => t.Url == first).Editable);
         Assert.Equal("HonestTracker", engine.ManagerOf(id)!.TrackerManager.Tiers.SelectMany(t => t.Trackers).Single(t => t.Uri.OriginalString == first).GetType().Name);
         await Act(engine, id, "addTracker", new { url = first });
         Assert.Equal([own.Url, first], Urls());
         // It is announced to without being asked.
-        await EngineFixture.Until(() => engine.Details(id).Trackers.Single(t => t.Url == first) is { Status: not "Not contacted yet", NextAnnounce: not null });
+        await EngineFixture.Until(() => Details(engine, id).Trackers.Single(t => t.Url == first) is { Status: not "Not contacted yet", NextAnnounce: not null });
         await Restart();
         Assert.Equal([own.Url, first], Urls());
 
@@ -665,7 +734,7 @@ public sealed class TorrentActionTests : TorrentTestBase
         Assert.False(next.IsUsed);
         await Act(engine, id, "removeTracker", new { url = used.Url });
         await next.HasPeer();
-        Assert.Equal([next.Url], engine.Details(id).Trackers.Select(t => t.Url));
+        Assert.Equal([next.Url], Details(engine, id).Trackers.Select(t => t.Url));
     }
 
     [Fact]
@@ -681,7 +750,7 @@ public sealed class TorrentActionTests : TorrentTestBase
             Assert.Equal(message, await Message(() => Act(engine, id, "addTracker", new { url = "http://127.0.0.1:1/announce" })));
             Assert.Equal(message, await Message(() => Act(engine, id, "editTracker", new { url = tracker.Url, newUrl = "http://127.0.0.1:1/announce" })));
             Assert.Equal(message, await Message(() => Act(engine, id, "removeTracker", new { url = tracker.Url })));
-            var details = engine.Details(id);
+            var details = Details(engine, id);
             Assert.True(details.Private);
             Assert.Equal([(tracker.Url, false)], details.Trackers.Select(t => (t.Url, t.Editable)));
         }
@@ -705,17 +774,19 @@ public sealed class TorrentActionTests : TorrentTestBase
         var engine = await Start("downloader", new { peerExchange = true });
         var id = await Add(engine, torrent, Dir("saved"));
         await WaitFor(engine, id, t => t.Downloaded > 4 * MiB, "some progress");
-        await EngineFixture.Until(() => engine.Details(id).Files.All(f => f.Downloaded > 0));
+        await EngineFixture.Until(() => Details(engine, id).Files.All(f => f.Downloaded > 0));
 
-        var details = engine.Details(id);
+        // The trackers are read where MonoTorrent changes them.
+        Assert.Equal("Client Engine Loop", await engine.OnLoopAsync(() => Thread.CurrentThread.Name));
+        var details = Details(engine, id);
         Assert.Equal((hash, 16L * MiB, false), (details.InfoHash, details.TotalSize, details.Private));
         Assert.True(details.ActiveSeconds > 0);
         Assert.Equal([("a.bin", 8L * MiB, "normal"), ("b.bin", 8L * MiB, "normal")], details.Files.OrderBy(f => f.Path).Select(f => (f.Path, f.Size, f.Priority)));
         Assert.Equal([0, 1], details.Files.Select(f => f.Index));
         var peer = Assert.Single(details.Peers);
         Assert.Equal(($"127.0.0.1:{seeder.ListenPort}", "MonoTorrent", 100.0, true), (peer.Address, peer.Client, peer.Progress, peer.Encrypted));
-        await EngineFixture.Until(() => engine.Details(id).Trackers[0].Status == "Working");
-        details = engine.Details(id);
+        await EngineFixture.Until(() => Details(engine, id).Trackers[0].Status == "Working");
+        details = Details(engine, id);
         Assert.Equal([(tracker.Url, true), ("Peer exchange", false)], details.Trackers.Select(t => (t.Url, t.Editable)));
         Assert.InRange(details.Trackers[0].NextAnnounce!.Value, DateTimeOffset.UtcNow.AddMinutes(25), DateTimeOffset.UtcNow.AddMinutes(31));
 
@@ -723,12 +794,12 @@ public sealed class TorrentActionTests : TorrentTestBase
         await Act(engine, id, "pause");
         await engine.DisposeAsync();
         engine = await Start("downloader");
-        details = engine.Details(id);
+        details = Details(engine, id);
         Assert.False(engine.IsRunning);
         Assert.Equal(Get(engine, id).Downloaded, details.Files.Sum(f => f.Downloaded));
         Assert.Empty(details.Peers);
         Assert.Equal([(tracker.Url, "Stopped", true)], details.Trackers.Select(t => (t.Url, t.Status, t.Editable)));
-        Assert.Throws<InvalidOperationException>(() => engine.Details("nope"));
+        Assert.Throws<InvalidOperationException>(() => Details(engine, "nope"));
     }
 
     [Fact]
@@ -741,7 +812,7 @@ public sealed class TorrentActionTests : TorrentTestBase
         var id = await Add(engine, torrent, Dir("saved"));
         await WaitFor(engine, id, "downloading");
         Assert.Equal(64, (await engine.UpdateOptionsAsync(Json(new { downloadLimitKbps = 64 }))).DownloadLimitKbps);
-        await LimitsApply();
+        await LimitsApply(engine, id);
         await Connect(engine, id, seeder);
         Assert.InRange(await ProgressAfter3Seconds(engine, id), 1, 512 * 1024);
 
@@ -781,7 +852,7 @@ public sealed class TorrentActionTests : TorrentTestBase
         var engine = await Start("downloader", new { blocklistPath = list });
         var id = await Download(engine, torrent, Dir("saved"), seeder);
         Assert.Equal(0, await ProgressAfter3Seconds(engine, id));
-        Assert.Empty(engine.Details(id).Peers);
+        Assert.Empty(Details(engine, id).Peers);
 
         await engine.UpdateOptionsAsync(Json(new { blocklistPath = "" }));
         await Connect(engine, id, seeder);
@@ -792,7 +863,7 @@ public sealed class TorrentActionTests : TorrentTestBase
         var stopped = Get(engine, id).Downloaded;
         await Connect(engine, id, seeder);
         Assert.Equal(stopped, await ProgressAfter3Seconds(engine, id));
-        Assert.Empty(engine.Details(id).Peers);
+        Assert.Empty(Details(engine, id).Peers);
 
         await engine.UpdateOptionsAsync(Json(new { blocklistPath = "" }));
         await Connect(engine, id, seeder);

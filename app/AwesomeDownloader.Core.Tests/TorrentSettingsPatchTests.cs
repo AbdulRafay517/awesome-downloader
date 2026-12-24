@@ -20,7 +20,7 @@ public class TorrentSettingsPatchTests
                 PortForwarding = false, Dht = false, PeerExchange = false, LocalDiscovery = false, Encryption = "require",
                 BlocklistPath = file, HandleLinks = false, OpenDownloadedTorrents = false,
             });
-            var saved = TorrentOptions.Validate(TorrentOptions.Defaults(), sent);
+            var saved = TorrentOptions.Validate(new TorrentOptions(), sent);
             Assert.Equal(sent.GetRawText(), JsonSerializer.Serialize(saved, JsonSerializerOptions.Web));
         }
         finally { File.Delete(file); }
@@ -36,7 +36,7 @@ public class TorrentSettingsPatchTests
         });
         foreach (var key in new[] { "maxActive", "downloadLimitKbps", "uploadLimitKbps", "stopRatio", "stopMinutes", "port" })
             Assert.Equal(0, sent.GetProperty(key).GetDouble());
-        Assert.Equal("Invalid maxActive.", Assert.Throws<InvalidOperationException>(() => TorrentOptions.Validate(TorrentOptions.Defaults(), sent)).Message);
+        Assert.Equal("Invalid maxActive.", Assert.Throws<InvalidOperationException>(() => TorrentOptions.Validate(new TorrentOptions(), sent)).Message);
     }
 
     [Theory]
@@ -47,5 +47,12 @@ public class TorrentSettingsPatchTests
     {
         Assert.Equal(index, TorrentSettingsPatch.EncryptionIndex(encryption));
         Assert.Equal(encryption, TorrentSettingsPatch.EncryptionAt(index));
+    }
+
+    [Fact]
+    public void AnUnknownEncryptionBecomesTheDefault()
+    {
+        Assert.Equal("prefer", TorrentSettingsPatch.EncryptionAt(TorrentSettingsPatch.EncryptionIndex("newer")));
+        Assert.Equal("prefer", TorrentSettingsPatch.EncryptionAt(-1));
     }
 }

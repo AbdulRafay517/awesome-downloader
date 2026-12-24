@@ -15,6 +15,12 @@ using ReusableTasks;
 
 namespace AwesomeDownloader.Core.Backend;
 
+// Token is that of the inspection that is already open.
+public sealed class TorrentAlreadyOpenException(string token) : InvalidOperationException("This torrent is already open in another window.")
+{
+    public string Token { get; } = token;
+}
+
 // Concurrency rule: every write to the records, _entries, _failures and the flags below happens under _gate. I/O, event
 // handlers and MonoTorrent calls that do work never run under it. A record's status says what should be happening; Tick
 // starts or stops the torrent to match, one job per torrent at a time. Actions change the status while no job is running.
@@ -40,6 +46,7 @@ internal sealed partial class TorrentEngine : IAsyncDisposable
 
         // Only while the inspection is pending. Ready means the metadata is here.
         public byte[]? Metadata { get; set; }
+        // Whoever takes this out, under _gate, disposes it.
         public CancellationTokenSource? Fetch { get; set; }
 
         public bool ShouldRun => Record.Status == "seeding" || Downloading.Contains(Record.Status);
@@ -52,17 +59,22 @@ internal sealed partial class TorrentEngine : IAsyncDisposable
     private readonly SemaphoreSlim _resumeLock = new(1, 1);
     // Held for every change to MonoTorrent's settings, so that none overwrites another, and for every change to Options.
     private readonly SemaphoreSlim _settingsLock = new(1, 1);
+    // Held while an add writes its .torrent copy and confirms it, so that a failed one can delete the copy again.
+    private readonly SemaphoreSlim _addLock = new(1, 1);
+    private readonly CancellationTokenSource _shutdown = new();
     private readonly string _dataDirectory;
     private readonly IPAddress _listenAddress;
     private readonly Timer _timer;
     private readonly List<Entry> _entries;
-    // Inspections that failed after InspectAsync returned, reported by the next poll.
-    private readonly Dictionary<string, string> _failures = [];
-    // The last metadata fetch per info hash. MonoTorrent takes a torrent only once, and holds on to that of a cancelled fetch
+    // Inspections that failed after InspectAsync returned, reported by the next poll, with the time.
+    private readonly Dictionary<string, (string Message, long At)> _failures = [];
+    // The unfinished metadata fetches; the last one per info hash. MonoTorrent takes a torrent only once, and holds on to that of a cancelled fetch
     // until its trackers have answered, for up to a minute, so whatever wants the same torrent next waits for this.
     private readonly Dictionary<string, Task> _fetches = [];
     private ClientEngine? _engine;
     private PeerConnectionListener? _listener;
+    // MonoTorrent's own thread, on which it changes everything. One for the whole process; known from the first start on.
+    private volatile SynchronizationContext? _loop;
     // What _engine was last given; Options can be newer.
     private TorrentOptions? _applied;
     private volatile BanList? _bans;
@@ -83,6 +95,8 @@ internal sealed partial class TorrentEngine : IAsyncDisposable
     internal TimeSpan CheckpointInterval { get; set; } = TimeSpan.FromSeconds(60);
     // For tests: runs before each file of a move, with its old path.
     internal Func<string, Task>? MovingFile { get; set; }
+    // For tests: runs after an add has written its .torrent copy, before it is confirmed.
+    internal Func<Task>? Confirming { get; set; }
 
     private string StatePath => Path.Combine(_dataDirectory, "torrents.json");
     private string CacheDirectory => Path.Combine(_dataDirectory, "torrent-cache");
@@ -103,11 +117,12 @@ internal sealed partial class TorrentEngine : IAsyncDisposable
         var path = Path.Combine(dataDirectory, "torrents.json");
         var isNew = !File.Exists(path);
         var (saved, records) = await TorrentStore.LoadAsync(path);
-        var options = TorrentOptions.Defaults();
+        var options = new TorrentOptions();
         try { if (saved is { } s) options = TorrentOptions.Validate(options, WithoutMissingBlocklist(s)); }
         catch (InvalidOperationException e) { throw new InvalidOperationException($"Could not load torrents: {e.Message}", e); }
         // The port is chosen once, so it has to be on disk before anything uses it.
-        if (isNew) await TorrentStore.SaveAsync(path, options, records);
+        try { if (isNew) await TorrentStore.SaveAsync(path, options, records); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { throw new InvalidOperationException($"Could not save torrents: {e.Message}", e); }
         var entries = records.Select(r => new Entry(r)).ToList();
         foreach (var e in entries)
         {
@@ -128,8 +143,10 @@ internal sealed partial class TorrentEngine : IAsyncDisposable
     private static JsonElement WithoutMissingBlocklist(JsonElement saved)
     {
         if (Str(saved, "blocklistPath") is not { Length: > 0 } path || File.Exists(path)) return saved;
+        Trace.TraceWarning($"The IP blocklist {path} is missing, so nothing is blocked.");
         var node = JsonObject.Create(saved)!;
         node["blocklistPath"] = "";
+        node["missingBlocklist"] = path;
         return JsonSerializer.SerializeToElement(node);
     }
 
@@ -201,16 +218,14 @@ internal sealed partial class TorrentEngine : IAsyncDisposable
     {
         lock (_gate)
         {
-            if (_failures.Remove(token, out var failure)) throw new InvalidOperationException(failure);
+            if (_failures.Remove(token, out var failure)) throw new InvalidOperationException(failure.Message);
             return Inspection(FindPending(token));
         }
     }
 
     private TorrentInspection Inspect(string address)
     {
-        TorrentSource source;
-        try { source = TorrentSource.Parse(address); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { throw new InvalidOperationException("This is not a valid torrent file.", e); }
+        var source = TorrentSource.Parse(address);
         var entry = new Entry(new()
         {
             Id = Guid.NewGuid().ToString(), InfoHash = source.InfoHash, Name = source.Name, Magnet = source.Magnet, Status = "metadata", Pending = true
@@ -224,8 +239,9 @@ internal sealed partial class TorrentEngine : IAsyncDisposable
             if (source.Metadata is null)
             {
                 entry.Fetch = new CancellationTokenSource();
+                var ct = entry.Fetch.Token;
                 var previous = _fetches.GetValueOrDefault(source.InfoHash) ?? Task.CompletedTask;
-                entry.Job = _fetches[source.InfoHash] = Task.Run(() => FetchMetadataAsync(entry, source.Magnet!, previous, entry.Fetch.Token));
+                entry.Job = _fetches[source.InfoHash] = Task.Run(() => FetchMetadataAsync(entry, source, previous, ct));
             }
             return Inspection(entry);
         }
@@ -237,7 +253,7 @@ internal sealed partial class TorrentEngine : IAsyncDisposable
     private void RejectDuplicate(Entry entry)
     {
         if (_entries.Find(e => e != entry && e.Record.InfoHash == entry.Record.InfoHash) is { } other)
-            throw new InvalidOperationException(other.Record.Pending ? "This torrent is already open in another window." : "This torrent is already in the list.");
+            throw other.Record.Pending ? new TorrentAlreadyOpenException(other.Record.Id) : new InvalidOperationException("This torrent is already in the list.");
     }
 
     private static TorrentInspection Inspection(Entry e) =>
@@ -252,14 +268,14 @@ internal sealed partial class TorrentEngine : IAsyncDisposable
 
     private static string CategoryFor(IEnumerable<TorrentFileInfo> files) => files.MaxBy(f => f.Size) is { } largest ? Names.CategoryFor(largest.Path) : "Other";
 
-    private async Task FetchMetadataAsync(Entry e, string magnet, Task previous, CancellationToken ct)
+    private async Task FetchMetadataAsync(Entry e, TorrentSource source, Task previous, CancellationToken ct)
     {
         try
         {
             await previous;
             ct.ThrowIfCancellationRequested();
             var engine = await ApplyOptionsAsync();
-            var metadata = (await engine.DownloadMetadataAsync(MagnetLink.Parse(magnet), ct)).ToArray();
+            var metadata = (await engine.DownloadMetadataAsync(MagnetLink.Parse(source.Magnet!), ct)).ToArray();
             // Peers sent this: Files refuses paths that would leave the save folder.
             var files = TorrentSource.Files(metadata);
             var torrent = Torrent.Load(metadata);
@@ -277,10 +293,22 @@ internal sealed partial class TorrentEngine : IAsyncDisposable
             lock (_gate)
             {
                 // An inspection that was cancelled is already gone, and nobody will ask about it.
-                if (_entries.Remove(e) && !ct.IsCancellationRequested) _failures[e.Record.Id] = ex.Message;
+                if (_entries.Remove(e) && !ct.IsCancellationRequested)
+                {
+                    // A window polls every second, so nobody waits for the old ones any more.
+                    var now = Environment.TickCount64;
+                    foreach (var id in _failures.Where(f => now - f.Value.At > 60_000).Select(f => f.Key).ToList()) _failures.Remove(id);
+                    _failures[e.Record.Id] = (ex.Message, now);
+                }
             }
         }
-        lock (_gate) e.Job = null;
+        CancellationTokenSource? fetch;
+        lock (_gate)
+        {
+            if (_fetches.GetValueOrDefault(source.InfoHash) == e.Job) _fetches.Remove(source.InfoHash);
+            (fetch, e.Fetch, e.Job) = (e.Fetch, null, null);
+        }
+        fetch?.Dispose();
         RaiseChanged();
     }
 
@@ -298,36 +326,62 @@ internal sealed partial class TorrentEngine : IAsyncDisposable
             : Str(p, "category") is { } c && Names.Categories.Contains(c) ? c : throw new InvalidOperationException("Invalid category.");
         DateTimeOffset? when = Prop(p, "scheduledAt") is null ? null : ParseDate(Str(p, "scheduledAt")) ?? throw new InvalidOperationException("Invalid scheduled time.");
 
-        var path = TorrentStore.MetadataPath(_dataDirectory, e.Record.InfoHash);
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        await File.WriteAllBytesAsync(path, metadata);
-        var now = DateTimeOffset.UtcNow;
-        lock (_gate)
+        await _addLock.WaitAsync();
+        try
         {
-            ObjectDisposedException.ThrowIf(_closing, this);
-            // Re-check: another confirmation or a removal may have won since the first check.
-            FindPending(token);
-            var r = e.Record;
-            r.Directory = directory;
-            r.Category = category;
-            r.Priorities = priorities;
-            r.Size = wanted.Sum(f => f.Size);
-            r.Sequential = IsTrue(p, "sequential");
-            r.ScheduledAt = when is { } w ? Iso(w) : null;
-            r.CreatedAt = Iso(now);
-            r.Status = IsTrue(p, "queueOnly") ? "paused" : when > now ? "scheduled" : "queued";
-            r.Pending = false;
-            e.Metadata = null;
+            // Another confirmation may have won since the first check; the copy is its own then.
+            lock (_gate) FindPending(token);
+            await ConfirmAsync(e, metadata, () =>
+            {
+                var now = DateTimeOffset.UtcNow;
+                var r = e.Record;
+                r.Directory = directory;
+                r.Category = category;
+                r.Priorities = priorities;
+                r.Size = wanted.Sum(f => f.Size);
+                r.Sequential = IsTrue(p, "sequential");
+                r.ScheduledAt = when is { } w ? Iso(w) : null;
+                r.CreatedAt = Iso(now);
+                r.Status = IsTrue(p, "queueOnly") ? "paused" : when > now ? "scheduled" : "queued";
+                r.Pending = false;
+                e.Metadata = null;
+            });
         }
+        finally { _addLock.Release(); }
         // An error would tell the caller that the torrent was not added. PersistAsync leaves _unsaved set, so the next tick
         // saves it, and starts it too.
         try { await CarryOutAsync(e); }
         catch (Exception ex)
         {
-            Trace.TraceError($"Torrents were not saved: {ex}");
+            Trace.TraceError($"{e.Record.Name} was added, but the list of torrents could not be saved yet: {ex}");
             RaiseChanged();
         }
         return e.Record.Id;
+    }
+
+    // Stores the .torrent copy, then runs confirm under _gate, unless the inspection was discarded or the app is closing.
+    private async Task ConfirmAsync(Entry e, byte[] metadata, Action confirm)
+    {
+        var path = TorrentStore.MetadataPath(_dataDirectory, e.Record.InfoHash);
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            await File.WriteAllBytesAsync(path, metadata);
+            if (Confirming is { } confirming) await confirming();
+            lock (_gate)
+            {
+                ObjectDisposedException.ThrowIf(_closing, this);
+                FindPending(e.Record.Id);
+                confirm();
+            }
+        }
+        catch (Exception ex)
+        {
+            try { DeleteIfExists(path); }
+            catch (Exception left) when (left is IOException or UnauthorizedAccessException) { Trace.TraceWarning($"{path} was left behind: {left.Message}"); }
+            if (ex is IOException or UnauthorizedAccessException) throw new InvalidOperationException($"The torrent could not be saved: {ex.Message}", ex);
+            throw;
+        }
     }
 
     private static List<string> ParsePriorities(JsonElement list, int count)
@@ -483,9 +537,34 @@ internal sealed partial class TorrentEngine : IAsyncDisposable
                 if (isDue) _lastCheckpoint = ms;
                 _background = Task.Run(() => CheckpointAsync(isDue));
             }
+            else if (_background.IsCompleted && IsIdle) _background = Task.Run(ReleaseEngineAsync);
         }
         if (changed) RaiseChanged();
         foreach (var r in completed) RaiseCompleted(r);
+    }
+
+    // MonoTorrent is there, but no torrent needs it or is about to, and no inspection is open. Call under _gate.
+    private bool IsIdle => _engine is not null && !_closing && _fetches.Count == 0
+        && _entries.TrueForAll(e => e is { Job: null, ShouldRun: false, IsRunning: false, Record: { Pending: false, Status: not "queued" } });
+
+    // Lets go of MonoTorrent; Engine() makes a new one when a torrent next needs it.
+    private async Task ReleaseEngineAsync()
+    {
+        await _settingsLock.WaitAsync();
+        try
+        {
+            ClientEngine engine;
+            lock (_gate)
+            {
+                // Whatever uses the engine is a job or a fetch, and those begin under _gate.
+                if (!IsIdle) return;
+                foreach (var e in _entries) e.Manager = null;
+                lock (_createGate) (engine, _engine, _listener, _applied) = (_engine!, null, null, null);
+            }
+            engine.Dispose();
+        }
+        catch (Exception ex) { Trace.TraceWarning($"MonoTorrent did not close cleanly: {ex}"); }
+        finally { _settingsLock.Release(); }
     }
 
     // Brings a running torrent's record up to date. True when its download has just finished.
@@ -568,7 +647,7 @@ internal sealed partial class TorrentEngine : IAsyncDisposable
         var torrent = Torrent.Load(metadata);
         Task? fetch;
         lock (_gate) fetch = _fetches.GetValueOrDefault(r.InfoHash);
-        while (fetch is { IsCompleted: false } && !_closing) await Task.Delay(100);
+        if (fetch is not null) await fetch.WaitAsync(_shutdown.Token);
         var manager = await engine.AddAsync(torrent, r.Directory, ManagerSettings(Options, torrent.IsPrivate));
         lock (_gate) { e.Files = files; e.Manager = manager; e.DhtPeers = e.ExchangedPeers = 0; }
         manager.PeersFound += (_, found) =>
@@ -661,12 +740,33 @@ internal sealed partial class TorrentEngine : IAsyncDisposable
             };
             Configure(settings, options);
             var engine = new ClientEngine(settings.ToSettings(), Factories.Default
-                .WithPeerConnectionListenerCreator(endPoint => _listener = new PeerConnectionListener(endPoint))
+                .WithPeerConnectionListenerCreator(Listener)
                 .WithTrackerCreator("http", HttpTracker).WithTrackerCreator("https", HttpTracker).WithTrackerCreator("udp", UdpTracker));
             engine.ConnectionManager.BanPeer += (_, e) => e.BanPeer |= IPAddress.TryParse(e.Peer.ConnectionUri.Host, out var address) && _bans.IsBanned(address);
             _applied = options;
             return _engine = engine;
         }
+    }
+
+    private PeerConnectionListener Listener(IPEndPoint endPoint)
+    {
+        _listener = new PeerConnectionListener(endPoint);
+        // MonoTorrent starts it on its own thread.
+        _listener.StatusChanged += (_, _) => _loop ??= SynchronizationContext.Current;
+        return _listener;
+    }
+
+    // Runs read where MonoTorrent cannot change anything meanwhile.
+    internal Task<T> OnLoopAsync<T>(Func<T> read)
+    {
+        if (_loop is not { } loop) return Task.FromResult(read());
+        var result = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
+        loop.Post(_ =>
+        {
+            try { result.SetResult(read()); }
+            catch (Exception ex) { result.SetException(ex); }
+        }, null);
+        return result.Task;
     }
 
     // MonoTorrent ignores peer exchange on a private torrent but still reports it as allowed.
@@ -742,6 +842,7 @@ internal sealed partial class TorrentEngine : IAsyncDisposable
             fetches = [.. _fetches.Values];
             jobs = [.. _entries.Except(pending).Select(e => e.Job).OfType<Task>()];
         }
+        _shutdown.Cancel();
         await _timer.DisposeAsync();
         await Task.WhenAll([.. jobs, _background]);
         ClientEngine? engine;

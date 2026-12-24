@@ -65,6 +65,6 @@ public static partial class TorrentRegistration
     private static partial Regex Tokens();
 
     // A whole path segment, up to its first dot; Windows ignores the spaces before that dot.
-    [GeneratedRegex(@"[\\/](CON|PRN|AUX|NUL|(COM|LPT)[0-9]|CON(IN|OUT)\$) *([.\\/]|$)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"[\\/](CON|PRN|AUX|NUL|(COM|LPT)[0-9¹²³]|CON(IN|OUT)\$) *([.\\/]|$)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex DeviceName();
 }

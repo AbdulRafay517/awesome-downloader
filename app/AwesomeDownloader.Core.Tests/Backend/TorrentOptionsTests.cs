@@ -10,7 +10,7 @@ public sealed class TorrentOptionsTests
     [Fact]
     public void DefaultsMatchTheSpec()
     {
-        var o = TorrentOptions.Defaults();
+        var o = new TorrentOptions();
         Assert.Equal((3, 0, 0, 1.0, 0), (o.MaxActive, o.DownloadLimitKbps, o.UploadLimitKbps, o.StopRatio, o.StopMinutes));
         Assert.InRange(o.Port, 49152, 65535);
         Assert.True(o.PortForwarding && o.Dht && o.PeerExchange && o.LocalDiscovery && o.HandleLinks && o.OpenDownloadedTorrents);
@@ -48,7 +48,7 @@ public sealed class TorrentOptionsTests
                 portForwarding = false, dht = false, peerExchange = false, localDiscovery = false, encryption = "disable",
                 blocklistPath = file, handleLinks = false, openDownloadedTorrents = false
             });
-            var next = TorrentOptions.Validate(TorrentOptions.Defaults(), patch);
+            var next = TorrentOptions.Validate(new TorrentOptions(), patch);
             Assert.Equal(patch.GetRawText(), JsonSerializer.Serialize(next, JsonSerializerOptions.Web));
         }
         finally { File.Delete(file); }
@@ -66,14 +66,33 @@ public sealed class TorrentOptionsTests
     [InlineData("""{"port":65536}""", "Invalid port.")]
     [InlineData("""{"encryption":"always"}""", "Invalid encryption.")]
     [InlineData("""{"dht":"yes"}""", "Invalid dht.")]
+    [InlineData("""{"maxActive":2.5}""", "Invalid maxActive.")]
+    [InlineData("""{"maxActive":"2.5"}""", "Invalid maxActive.")]
+    [InlineData("""{"maxActive":"three"}""", "Invalid maxActive.")]
+    [InlineData("""{"maxActive":""}""", "Invalid maxActive.")]
+    [InlineData("""{"maxActive":[3]}""", "Invalid maxActive.")]
+    [InlineData("""{"port":null}""", "Invalid port.")]
+    [InlineData("3", "Invalid settings.")]
+    [InlineData("null", "Invalid settings.")]
+    [InlineData("\"maxActive\"", "Invalid settings.")]
     [InlineData("""{"blocklistPath":"relative.txt"}""", "Choose an existing blocklist file.")]
     public void InvalidPatchesThrow(string patch, string message) =>
-        Assert.Equal(message, Assert.Throws<InvalidOperationException>(() => TorrentOptions.Validate(TorrentOptions.Defaults(), Json(patch))).Message);
+        Assert.Equal(message, Assert.Throws<InvalidOperationException>(() => TorrentOptions.Validate(new TorrentOptions(), Json(patch))).Message);
+
+    // As in EngineSettings, which follows JavaScript.
+    [Fact]
+    public void NumbersAreCoercedAndAnArrayChangesNothing()
+    {
+        var current = new TorrentOptions { MaxActive = 7 };
+        var next = TorrentOptions.Validate(current, Json("""{"maxActive":" 4 ","uploadLimitKbps":"1e2","downloadLimitKbps":true,"stopRatio":"0.25","stopMinutes":""}"""));
+        Assert.Equal((4, 100, 1, 0.25, 0), (next.MaxActive, next.UploadLimitKbps, next.DownloadLimitKbps, next.StopRatio, next.StopMinutes));
+        Assert.Equal(JsonSerializer.Serialize(current), JsonSerializer.Serialize(TorrentOptions.Validate(current, Json("""[{"maxActive":2}]"""))));
+    }
 
     [Fact]
     public void MissingBlocklistFileThrowsAndEmptyClears()
     {
-        var current = TorrentOptions.Defaults();
+        var current = new TorrentOptions();
         current.BlocklistPath = @"C:\old.txt";
         var missing = JsonSerializer.SerializeToElement(new { blocklistPath = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".txt") });
         Assert.Equal("Choose an existing blocklist file.", Assert.Throws<InvalidOperationException>(() => TorrentOptions.Validate(current, missing)).Message);

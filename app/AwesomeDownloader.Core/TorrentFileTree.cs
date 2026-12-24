@@ -32,6 +32,7 @@ public sealed class TorrentFileTree : INotifyPropertyChanged
     public IReadOnlyList<TorrentFileTree> Children => _children;
     public int SelectedCount => _files.Count(f => f.IsWanted);
     public long SelectedSize => _files.Where(f => f.IsWanted).Sum(f => f.Size);
+    public string SelectionLabel => $"Selected: {SelectedCount} of {_files.Count} {(_files.Count == 1 ? "file" : "files")}, {Format.Bytes(SelectedSize)} of {SizeLabel}";
 
     public bool IsFile => _index >= 0;
     public string ProgressLabel => (Size == 0 ? 100 : 100.0 * _downloaded / Size).ToString("0.0", CultureInfo.InvariantCulture) + "%";

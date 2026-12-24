@@ -63,6 +63,9 @@ internal static class TorrentFixture
 
     public static string WithName(string torrentPath, string name) => Rewrite(torrentPath, info => info["name"] = new BEncodedString(name));
 
+    public static string WithPaddingFirst(string torrentPath) => Rewrite(torrentPath, info =>
+        ((BEncodedDictionary)((BEncodedList)info["files"])[0])["attr"] = new BEncodedString("p"));
+
     // Create makes even one file a list of files. In a real single-file torrent the name is that of the file.
     public static string AsSingleFile(string torrentPath, string name) => Rewrite(torrentPath, info =>
     {
@@ -82,7 +85,7 @@ internal static class TorrentFixture
         Directory.CreateDirectory(dataDir);
         var path = Path.Combine(dataDir, "torrents.json");
         var (saved, torrents) = await TorrentStore.LoadAsync(path);
-        var merged = TorrentOptions.Defaults();
+        var merged = new TorrentOptions();
         foreach (var patch in new[] { saved, Offline, options is null ? null : EngineFixture.Json(options) })
             if (patch is { } p) merged = TorrentOptions.Validate(merged, p);
         await TorrentStore.SaveAsync(path, merged, torrents);
@@ -133,14 +136,28 @@ internal static class TorrentFixture
     {
         private readonly ConcurrentDictionary<int, bool> _ports = [];
         private readonly TestServer _server;
+        private readonly TaskCompletionSource _answers = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int _started;
 
         public string Url => _server.Url + "/announce";
 
-        public Tracker() => _server = TestServer.Start(Handle);
+        // How many clients have begun to announce.
+        public int Started => Volatile.Read(ref _started);
+
+        // A silent tracker takes requests but does not answer before Answer is called.
+        public Tracker(bool isSilent = false)
+        {
+            if (!isSilent) Answer();
+            _server = TestServer.Start(Handle);
+        }
+
+        public void Answer() => _answers.TrySetResult();
 
         private async Task Handle(TestRequest request, TestResponse response)
         {
             if (PortRe.Match(request.Path) is not { Success: true } match) return;
+            if (request.Path.Contains("event=started")) Interlocked.Increment(ref _started);
+            await _answers.Task;
             var port = int.Parse(match.Groups[1].Value);
             byte[] peers = [.. _ports.Keys.Where(p => p != port).SelectMany(p => new byte[] { 127, 0, 0, 1, (byte)(p >> 8), (byte)p })];
             if (request.Path.Contains("event=stopped")) _ports.TryRemove(port, out _);

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
@@ -19,7 +20,7 @@ public sealed class TorrentEngineTests : TorrentTestBase
         Assert.Null(fresh.ListenPort);
 
         Directory.CreateDirectory(Dir("idle"));
-        await TorrentStore.SaveAsync(Path.Combine(Dir("idle"), "torrents.json"), TorrentOptions.Defaults(),
+        await TorrentStore.SaveAsync(Path.Combine(Dir("idle"), "torrents.json"), new TorrentOptions(),
         [
             new() { Id = "1", InfoHash = new('1', 40), Status = "paused" },
             new() { Id = "2", InfoHash = new('2', 40), Status = "completed" },
@@ -51,7 +52,7 @@ public sealed class TorrentEngineTests : TorrentTestBase
     {
         Directory.CreateDirectory(Dir("data"));
         var path = Path.Combine(Dir("data"), "torrents.json");
-        foreach (var content in new[] { "{not json", "{\"settings\":{\"port\":1}}" })
+        foreach (var content in new[] { "{not json", "{\"settings\":{\"port\":1}}", "[]" })
         {
             await File.WriteAllTextAsync(path, content, TestContext.Current.CancellationToken);
             Assert.StartsWith("Could not load torrents: ", await Message(() => TorrentEngine.StartAsync(Dir("data"))));
@@ -63,13 +64,105 @@ public sealed class TorrentEngineTests : TorrentTestBase
     public async Task MissingBlocklistFileIsClearedOnLoad()
     {
         Directory.CreateDirectory(Dir("data"));
-        var options = TorrentOptions.Defaults();
+        var options = new TorrentOptions();
         options.BlocklistPath = Dir("gone.p2p");
         options.MaxActive = 7;
         await TorrentStore.SaveAsync(Path.Combine(Dir("data"), "torrents.json"), options, []);
         var engine = await TorrentEngine.StartAsync(Dir("data"));
         _engines.Add(engine);
-        Assert.Equal(("", 7), (engine.Options.BlocklistPath, engine.Options.MaxActive));
+        Assert.Equal(("", 7, Dir("gone.p2p")), (engine.Options.BlocklistPath, engine.Options.MaxActive, engine.Options.MissingBlocklist));
+        // Still known after a restart, until someone saves the option.
+        await engine.UpdateOptionsAsync(Json(new { maxActive = 8 }));
+        await engine.DisposeAsync();
+        engine = await TorrentEngine.StartAsync(Dir("data"));
+        _engines.Add(engine);
+        Assert.Equal((8, Dir("gone.p2p")), (engine.Options.MaxActive, engine.Options.MissingBlocklist));
+        await engine.UpdateOptionsAsync(Json(new { blocklistPath = "" }));
+        Assert.Null(engine.Options.MissingBlocklist);
+    }
+
+    [Fact]
+    public async Task AFirstSaveThatFailsSaysSo()
+    {
+        Directory.CreateDirectory(Path.Combine(Dir("data"), "torrents.json.tmp"));
+        Assert.StartsWith("Could not save torrents: ", await Message(() => TorrentEngine.StartAsync(Dir("data"))));
+    }
+
+    [Fact]
+    public async Task EngineIsReleasedWhenNothingNeedsIt()
+    {
+        var (torrent, data, _) = Create(Dir("source"), ("a.bin", 64 * MiB));
+        var seeder = await StartSeeder(uploadLimitKbps: 8192);
+        await Seed(seeder, torrent, data);
+        var engine = await Start("downloader");
+        var id = await Download(engine, torrent, Dir("saved"), seeder);
+        await WaitFor(engine, id, t => t.Downloaded > 4 * MiB, "some progress");
+        await Act(engine, id, "pause");
+        await EngineFixture.Until(() => !engine.IsRunning);
+        Assert.Null(engine.ListenPort);
+        Assert.Null(engine.ManagerOf(id));
+        // Nothing listens any more.
+        var probe = new TcpListener(IPAddress.Loopback, engine.Options.Port);
+        probe.Start();
+        probe.Stop();
+        var paused = Get(engine, id);
+        Assert.Equal(paused.Downloaded, Details(engine, id).Files.Sum(f => f.Downloaded));
+
+        var history = new ConcurrentQueue<long>();
+        engine.Changed += () => history.Enqueue(Get(engine, id).Downloaded);
+        await Act(engine, id, "resume");
+        Assert.Equal(engine.Options.Port, engine.ListenPort);
+        await WaitFor(engine, id, "downloading", 2);
+        await Connect(engine, id, seeder);
+        await WaitFor(engine, id, t => t.Downloaded > paused.Downloaded, "more progress");
+        // A full check would have begun from zero.
+        Assert.Equal(paused.Downloaded, history.Min());
+    }
+
+    [Fact]
+    public async Task EngineStaysWhileAnInspectionIsOpen()
+    {
+        await using var tracker = new Tracker();
+        var engine = await Start("engine");
+        // The tracker answers, so the cancelled fetch ends at once.
+        var token = (await engine.InspectAsync(Json(new { source = tracker.Magnet(new string('1', 40)) }))).Token;
+        await tracker.HasPeer();
+        await Task.Delay(500, TestContext.Current.CancellationToken);
+        Assert.True(engine.IsRunning);
+        await Act(engine, token, "discard");
+        await EngineFixture.Until(() => !engine.IsRunning);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AnAddThatLosesToADiscardOrTheCloseLeavesNoCopyBehind(bool isClosing)
+    {
+        var (torrent, _, hash) = Create(Dir("source"), ("a.bin", 1000));
+        var engine = await Start("engine");
+        var token = (await engine.InspectAsync(Json(new { source = torrent }))).Token;
+        var copy = TorrentStore.MetadataPath(Dir("engine"), hash);
+        var wasWritten = false;
+        engine.Confirming = async () =>
+        {
+            wasWritten = File.Exists(copy);
+            await (isClosing ? engine.DisposeAsync().AsTask() : Act(engine, token, "discard"));
+        };
+        Assert.IsAssignableFrom<InvalidOperationException>(await Record.ExceptionAsync(() => engine.AddAsync(Json(new { token, directory = Dir("saved") }))));
+        Assert.True(wasWritten);
+        Assert.False(File.Exists(copy));
+    }
+
+    [Fact]
+    public async Task AnAddThatCannotBeStoredSaysSoAndKeepsTheInspection()
+    {
+        var engine = await Start("engine");
+        var token = (await engine.InspectAsync(Json(new { source = Create(Dir("source"), ("a.bin", 1000)).TorrentPath }))).Token;
+        var obstacle = Path.Combine(Dir("engine"), "torrent-cache");
+        await File.WriteAllTextAsync(obstacle, "", TestContext.Current.CancellationToken);
+        Assert.StartsWith("The torrent could not be saved: ", await Message(() => engine.AddAsync(Json(new { token, directory = Dir("saved") }))));
+        File.Delete(obstacle);
+        Assert.Equal(token, await engine.AddAsync(Json(new { token, directory = Dir("saved"), queueOnly = true })));
     }
 
     [Theory]
@@ -183,12 +276,12 @@ public sealed class TorrentEngineTests : TorrentTestBase
     }
 
     [Fact]
-    public async Task UnreadableTorrentFilesAreNotValid()
+    public async Task UnreadableTorrentFilesAreReported()
     {
         var torrent = Create(Dir("source"), ("a.bin", 1000)).TorrentPath;
         var engine = await Start("engine");
         using (File.Open(torrent, FileMode.Open, FileAccess.Read, FileShare.None))
-            Assert.Equal("This is not a valid torrent file.", await Message(() => engine.InspectAsync(Json(new { source = torrent }))));
+            Assert.StartsWith("The torrent file could not be read: ", await Message(() => engine.InspectAsync(Json(new { source = torrent }))));
         Assert.Equal("This is not a valid torrent file.", await Message(() => engine.InspectAsync(Json(new { }))));
         Assert.True((await engine.InspectAsync(Json(new { source = torrent }))).Ready);
     }
@@ -215,6 +308,7 @@ public sealed class TorrentEngineTests : TorrentTestBase
         var (torrent, _, hash) = Create(Dir("source"), ("a.bin", 1000));
         var engine = await Start("engine");
         var pending = await engine.InspectAsync(Json(new { source = torrent }));
+        Assert.Equal(pending.Token, (await Assert.ThrowsAsync<TorrentAlreadyOpenException>(() => engine.InspectAsync(Json(new { source = torrent })))).Token);
         Assert.Equal(open, await Message(() => engine.InspectAsync(Json(new { source = torrent }))));
         Assert.Equal(open, await Message(() => engine.InspectAsync(Json(new { source = $"magnet:?xt=urn:btih:{hash.ToUpperInvariant()}" }))));
 
@@ -408,13 +502,13 @@ public sealed class TorrentEngineTests : TorrentTestBase
 
         var second = await Start("downloader");
         Assert.Equal(paused.Downloaded, Get(second, id).Downloaded);
-        var least = long.MaxValue;
-        second.Changed += () => least = Math.Min(least, Get(second, id).Downloaded);
+        var history = new ConcurrentQueue<long>();
+        second.Changed += () => history.Enqueue(Get(second, id).Downloaded);
         await Act(second, id, "resume");
         await WaitFor(second, id, "downloading", 2);
         await Connect(second, id, seeder);
         await WaitFor(second, id, t => t.Downloaded > paused.Downloaded, "more progress");
-        Assert.Equal(paused.Downloaded, least);
+        Assert.Equal(paused.Downloaded, history.Min());
     }
 
     [Fact]
@@ -558,16 +652,19 @@ public sealed class TorrentEngineTests : TorrentTestBase
         Assert.True(engine.ManagerOf(openId)!.Settings.AllowPeerExchange);
         Assert.False(engine.ManagerOf(closedId)!.Settings.AllowPeerExchange);
 
-        // A running DHT would contact the internet, so its half uses managers that are never started.
+        // MonoTorrent refuses a private torrent these by itself, also when its settings allow everything. A running DHT would
+        // contact the internet, so this uses managers that are never started.
         using var idle = new ClientEngine(new EngineSettingsBuilder { CacheDirectory = Dir("idle"), DhtEndPoint = null, AllowLocalPeerDiscovery = false, AllowPortForwarding = false }.ToSettings());
-        var options = new TorrentOptions { Dht = true, PeerExchange = true };
         async Task<(bool, bool, bool)> Usable(string path)
         {
-            var torrent = Torrent.Load(path);
-            var manager = await idle.AddAsync(torrent, Dir("saved"), TorrentEngine.ManagerSettings(options, torrent.IsPrivate));
-            return (manager.CanUseDht, manager.Settings.AllowPeerExchange, manager.CanUseLocalPeerDiscovery);
+            var manager = await idle.AddAsync(Torrent.Load(path), Dir("saved"), new TorrentSettingsBuilder { AllowDht = true, AllowPeerExchange = true }.ToSettings());
+            return (manager.CanUseDht, manager.CanUseLocalPeerDiscovery, !manager.TrackerManager.Private);
         }
         Assert.Equal((true, true, true), await Usable(open));
         Assert.Equal((false, false, false), await Usable(closed));
+        // For peer exchange it only checks when it runs, so there our own setting is what can be seen.
+        var options = new TorrentOptions { Dht = true, PeerExchange = true };
+        var (forOpen, forClosed) = (TorrentEngine.ManagerSettings(options, isPrivate: false), TorrentEngine.ManagerSettings(options, isPrivate: true));
+        Assert.Equal((true, true, false, false), (forOpen.AllowDht, forOpen.AllowPeerExchange, forClosed.AllowDht, forClosed.AllowPeerExchange));
     }
 }

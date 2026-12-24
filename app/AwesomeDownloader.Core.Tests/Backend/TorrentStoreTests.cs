@@ -68,6 +68,10 @@ public sealed class TorrentStoreTests : IDisposable
     [Theory]
     [InlineData("{not json")]
     [InlineData("{\"torrents\":[{\"size\":\"x\"}]}")]
+    [InlineData("[]")]
+    [InlineData("null")]
+    [InlineData("{\"torrents\":{}}")]
+    [InlineData("{\"settings\":[]}")]
     public async Task CorruptFileThrowsAndIsLeftAlone(string content)
     {
         await File.WriteAllTextAsync(StatePath, content, TestContext.Current.CancellationToken);
@@ -75,6 +79,16 @@ public sealed class TorrentStoreTests : IDisposable
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => TorrentStore.LoadAsync(StatePath));
         Assert.StartsWith("Could not load torrents: ", ex.Message);
         Assert.Equal(before, await File.ReadAllBytesAsync(StatePath, TestContext.Current.CancellationToken));
+    }
+
+    // The engine validates them, and says what is wrong.
+    [Fact]
+    public async Task InvalidOptionsAreReturnedAsTheyAre()
+    {
+        await File.WriteAllTextAsync(StatePath, """{"settings":{"port":1,"encryption":"maybe","other":true}}""", TestContext.Current.CancellationToken);
+        var (options, torrents) = await TorrentStore.LoadAsync(StatePath);
+        Assert.Equal("""{"port":1,"encryption":"maybe","other":true}""", options!.Value.GetRawText());
+        Assert.Empty(torrents);
     }
 
     [Fact]

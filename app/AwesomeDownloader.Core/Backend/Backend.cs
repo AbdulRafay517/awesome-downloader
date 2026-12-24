@@ -40,6 +40,7 @@ public sealed class BackendHost : IAsyncDisposable
     private TorrentEngine? _torrents;
     private string _torrentError = "";
     private readonly ConcurrentQueue<SidecarError> _pendingErrors = new();
+    private readonly ConcurrentQueue<CompletedDownload> _pendingCompleted = new();
     private IReadOnlyList<BrowserInfo> _browsers = [];
     private string _connectionError = "";
     private Timer? _scan;
@@ -84,6 +85,12 @@ public sealed class BackendHost : IAsyncDisposable
                 host._torrentError = e.Message;
                 host._pendingErrors.Enqueue(new SidecarError("Torrents unavailable", e.Message));
             }
+            // Before the rest of the start: torrents carry on by themselves, so one can finish at any time from here.
+            if (host._torrents is { } torrents)
+            {
+                torrents.Changed += host.RaiseChanged;
+                torrents.Completed += r => host.TorrentCompleted(new CompletedDownload(r.Id, r.Name, torrents.Snapshot().FirstOrDefault(t => t.Id == r.Id)?.Path));
+            }
 
             if (o.Packaged)
             {
@@ -99,11 +106,6 @@ public sealed class BackendHost : IAsyncDisposable
             await host.ConnectBrowsersAsync();
             engine.Changed += host.RaiseChanged;
             engine.Completed += d => Raise(host.Completed, new CompletedDownload(d.Id, d.Filename, d.Path));
-            if (host._torrents is { } torrents)
-            {
-                torrents.Changed += host.RaiseChanged;
-                torrents.Completed += r => Raise(host.Completed, new CompletedDownload(r.Id, r.Name, torrents.Snapshot().FirstOrDefault(t => t.Id == r.Id)?.Path));
-            }
             host._scan = new Timer(_ => _ = host.RescanAsync(), null, ScanInterval, ScanInterval);
             return host;
         }
@@ -177,13 +179,14 @@ public sealed class BackendHost : IAsyncDisposable
             case "uiReady":
                 _uiReady.TrySetResult();
                 while (_pendingErrors.TryDequeue(out var error)) Raise(ErrorReported, error);
+                while (_pendingCompleted.TryDequeue(out var done)) Raise(Completed, done);
                 return null;
             case "torrentInspect": return await Torrents().InspectAsync(p);
             case "torrentAdd": return await Torrents().AddAsync(p);
             case "torrentAction":
                 await Torrents().ActionAsync(Str(p, "id") ?? "", Str(p, "action") ?? "", p);
                 return null;
-            case "torrentDetails": return Torrents().Details(Str(p, "id") ?? "");
+            case "torrentDetails": return await Torrents().DetailsAsync(Str(p, "id") ?? "");
             case "torrentSettings": return await Torrents().UpdateOptionsAsync(p);
             default: throw new BackendException($"Unknown method: {method}");
         }
@@ -269,6 +272,13 @@ public sealed class BackendHost : IAsyncDisposable
         snapshot["torrents"] = JsonSerializer.SerializeToNode(_torrents?.Snapshot() ?? [], Json);
         snapshot["torrentSettings"] = JsonSerializer.SerializeToNode(_torrents?.Options, Json);
         return JsonSerializer.SerializeToElement(snapshot, Json);
+    }
+
+    // Kept for uiReady while nobody listens yet.
+    private void TorrentCompleted(CompletedDownload done)
+    {
+        if (Completed is null) _pendingCompleted.Enqueue(done);
+        else Raise(Completed, done);
     }
 
     private void RaiseChanged()

@@ -46,6 +46,7 @@ public class TorrentFileTreeTests
         Assert.Null(tree.IsChecked);
         Assert.True(At(tree, "movie.mkv").IsChecked);
         Assert.Equal((3, 125L), (tree.SelectedCount, tree.SelectedSize));
+        Assert.Equal("Selected: 3 of 4 files, 125 B of 135 B", tree.SelectionLabel);
         Assert.Equal(["skip", "normal", "normal", "normal"], tree.Priorities());
 
         At(tree, "extras", "art", "back.jpg").Toggle();

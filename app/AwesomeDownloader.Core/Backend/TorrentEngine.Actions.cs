@@ -72,10 +72,15 @@ internal sealed partial class TorrentEngine
     // Drops an inspection. False, and nothing happens, for a torrent that is confirmed or gone.
     private bool Discard(Entry e)
     {
+        CancellationTokenSource? fetch;
         lock (_gate)
+        {
             if (!e.Record.Pending || !_entries.Remove(e)) return false;
+            (fetch, e.Fetch) = (e.Fetch, null);
+        }
         // Not under _gate: this runs what waits for it.
-        e.Fetch?.Cancel();
+        fetch?.Cancel();
+        fetch?.Dispose();
         return true;
     }
 
@@ -86,11 +91,14 @@ internal sealed partial class TorrentEngine
         {
             var r = e.Record;
             List<(string Folder, string[] Files)> data = [];
-            if (deleteData)
+            var hasFolders = Directory.Exists(r.Directory) && (r.MovingTo is null || Directory.Exists(r.MovingTo));
+            // Its files are probably on an unplugged drive. Going on would leave them there for good, without a word.
+            if (deleteData && !hasFolders && (r.Downloaded > 0 || r.MovingTo is not null))
+                throw new InvalidOperationException("The save folder is not available. Connect the drive, or delete the torrent without its files.");
+            if (deleteData && hasFolders)
             {
-                // Its files are probably on an unplugged drive. Going on would leave them there for good, without a word.
-                if (!Directory.Exists(r.Directory) || (r.MovingTo is { } movingTo && !Directory.Exists(movingTo)))
-                    throw new InvalidOperationException("The save folder is not available. Connect the drive, or delete the torrent without its files.");
+                if (!File.Exists(TorrentStore.MetadataPath(_dataDirectory, r.InfoHash)))
+                    throw new InvalidOperationException("This torrent's file list is gone, so it can only be deleted without its files.");
                 var metadata = ReadMetadata(r);
                 foreach (var folder in new[] { r.Directory, r.MovingTo }.OfType<string>()) data.Add((folder, DataFiles(metadata, folder)));
             }
@@ -188,11 +196,21 @@ internal sealed partial class TorrentEngine
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
                     lock (_gate) Fail(e, $"The files could not be moved: {ex.Message}");
+                    var original = r.Directory;
                     // Back to where they were. If that fails too, the next start of the torrent or the app tries again. The record
                     // is turned around only after the first step, because only a move to the new folder looks for such files there.
-                    BringBackPartialFiles(from, to);
-                    lock (_gate) (r.Directory, r.MovingTo) = (target, r.Directory);
-                    await FinishMoveAsync(e, isUndo: true);
+                    try
+                    {
+                        BringBackPartialFiles(from, to);
+                        lock (_gate) (r.Directory, r.MovingTo) = (target, original);
+                        await FinishMoveAsync(e, isUndo: true);
+                    }
+                    catch (Exception undo) when (undo is IOException or UnauthorizedAccessException)
+                    {
+                        var message = $"The files could not be moved, and some could not be put back. They are in {original} and {target}. {undo.Message}";
+                        lock (_gate) Fail(e, message);
+                        throw new InvalidOperationException(message, undo);
+                    }
                 }
             });
         }
@@ -281,7 +299,9 @@ internal sealed partial class TorrentEngine
             r.Size = e.Files.Where(f => !IsSkipped(priorities, f.Index)).Sum(f => f.Size);
             r.Downloaded = e.Files.Where(f => !IsSkipped(priorities, f.Index)).Sum(f => held[f.Index]);
             if (!HasAll(r)) r.CompletedAt = null;
-            if (r.Status is "completed" or "paused") r.Status = HasAll(r) ? "completed" : "paused";
+            if (r.Status is not ("completed" or "paused")) return;
+            r.Status = HasAll(r) ? "completed" : "paused";
+            if (HasAll(r)) r.CompletedAt ??= Iso(DateTimeOffset.UtcNow);
         }
     });
 
@@ -356,7 +376,7 @@ internal sealed partial class TorrentEngine
         }
     }
 
-    public TorrentDetails Details(string id)
+    public async Task<TorrentDetails> DetailsAsync(string id)
     {
         TorrentRecord r;
         IReadOnlyList<TorrentFileInfo> files;
@@ -373,12 +393,12 @@ internal sealed partial class TorrentEngine
         var held = BytesHeld(r, manager, files);
         List<TorrentTrackerInfo> trackers = manager is null
             ? [.. TrackerUrls(torrent, r).Select(url => new TorrentTrackerInfo(url, "Stopped", 0, 0, null, !torrent.IsPrivate))]
-            : [.. manager.TrackerManager.Tiers.SelectMany(tier => tier.Trackers.Select(t => TrackerInfo(tier, t, isRunning, !torrent.IsPrivate)))];
+            : await OnLoopAsync(() => manager.TrackerManager.Tiers.SelectMany(tier => tier.Trackers.Select(t => TrackerInfo(tier, t, isRunning, !torrent.IsPrivate))).ToList());
         if (isRunning && manager!.CanUseDht && manager.Engine!.Settings.DhtEndPoint is not null)
             trackers.Add(new("DHT", manager.Engine.Dht.State == DhtState.Ready ? "Working" : "Connecting…", 0, dhtPeers, null, false));
         if (isRunning && manager!.Settings.AllowPeerExchange && !torrent.IsPrivate)
             trackers.Add(new("Peer exchange", "Working", 0, exchangedPeers, null, false));
-        var peers = isRunning ? manager!.GetPeersAsync().GetAwaiter().GetResult() : [];
+        var peers = isRunning ? await manager!.GetPeersAsync() : [];
         return new(r.InfoHash, files.Sum(f => f.Size), r.ActiveSeconds, torrent.IsPrivate,
             [.. files.Select(f => f with { Downloaded = held[f.Index], Priority = r.Priorities.ElementAtOrDefault(f.Index) ?? "normal" })],
             [.. peers.Select(p => new TorrentPeerInfo(p.Uri.Authority, p.ClientApp.Client == ClientApp.Unknown ? p.ClientApp.ShortId : p.ClientApp.Client.ToString(),

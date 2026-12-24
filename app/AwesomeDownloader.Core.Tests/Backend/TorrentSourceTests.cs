@@ -69,6 +69,18 @@ public sealed class TorrentSourceTests : IDisposable
     }
 
     [Fact]
+    public void ATorrentThatMonoTorrentRefusesForAnotherReasonHasNoUnsafePaths() =>
+        Assert.Equal(NotATorrent, Message(() => TorrentSource.Parse(TorrentFixture.WithPaddingFirst(TwoFiles()))));
+
+    [Fact]
+    public void ALockedFileIsReportedAsUnreadable()
+    {
+        var path = TwoFiles();
+        using (File.Open(path, FileMode.Open, FileAccess.Read, FileShare.None))
+            Assert.StartsWith("The torrent file could not be read: ", Message(() => TorrentSource.Parse(path)));
+    }
+
+    [Fact]
     public void FilesOverTenMebibytesAreRejected()
     {
         // Bytes after the metadata are ignored, so only the size makes this one invalid.
@@ -101,6 +113,7 @@ public sealed class TorrentSourceTests : IDisposable
     [InlineData(@"sub\Lpt1.tar.gz")]
     [InlineData(@"AUX\x.bin")]
     [InlineData("sub/prn /x.bin")]
+    [InlineData("LPT\u00B2.txt")]
     public void UnsafeFilePathsAreRejected(string path)
     {
         var torrent = TorrentFixture.WithFilePath(TwoFiles(), path);

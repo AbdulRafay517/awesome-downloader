@@ -73,7 +73,7 @@ public sealed class TorrentPathTests : TorrentTestBase
             Assert.Equal(300000, new FileInfo(Path.Combine(folder, onDisk)).Length);
             Assert.Equal(isSingle ? Path.Combine(folder, onDisk) : folder, Get(engine, id).Path);
             // The details show the name as the torrent has it.
-            Assert.Equal((name, 300000L), engine.Details(id).Files.Select(f => (f.Path, f.Downloaded)).First());
+            Assert.Equal((name, 300000L), Details(engine, id).Files.Select(f => (f.Path, f.Downloaded)).First());
         }
         AssertIsIn(Dir("saved"));
 

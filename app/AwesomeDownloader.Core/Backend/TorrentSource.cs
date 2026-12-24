@@ -22,11 +22,21 @@ internal sealed record TorrentSource(string InfoHash, string Name, string? Magne
             var hash = Hex(link.InfoHashes);
             return new(hash, string.IsNullOrWhiteSpace(link.Name) ? hash : link.Name, source, null);
         }
-        if (!Path.IsPathFullyQualified(source) || !File.Exists(source) || new FileInfo(source).Length > MaxFileBytes)
-            throw new InvalidOperationException(NotATorrent);
-        var metadata = File.ReadAllBytes(source);
+        if (!Path.IsPathFullyQualified(source) || !File.Exists(source)) throw new InvalidOperationException(NotATorrent);
+        byte[] metadata;
+        try { metadata = Read(source); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { throw new InvalidOperationException($"The torrent file could not be read: {e.Message}", e); }
         var torrent = Load(metadata);
         return new(Hex(torrent.InfoHashes), torrent.Name, null, metadata);
+    }
+
+    // Never more than the size that was checked, also when the file grows meanwhile.
+    private static byte[] Read(string path)
+    {
+        using var file = File.OpenRead(path);
+        if (file.Length > MaxFileBytes) throw new InvalidOperationException(NotATorrent);
+        var bytes = new byte[file.Length];
+        return bytes[..file.ReadAtLeast(bytes, bytes.Length, throwOnEndOfStream: false)];
     }
 
     public static IReadOnlyList<TorrentFileInfo> Files(byte[] metadata) =>
@@ -39,8 +49,8 @@ internal sealed record TorrentSource(string InfoHash, string Name, string? Magne
         if (!CanDecode(metadata)) throw new InvalidOperationException(NotATorrent);
         Torrent torrent;
         try { torrent = Torrent.Load(metadata); }
-        // MonoTorrent refuses some unsafe paths itself, with a bare ArgumentException.
-        catch (ArgumentException e) when (e.GetType() == typeof(ArgumentException) && e.ParamName is null) { throw new InvalidOperationException(UnsafePaths, e); }
+        // MonoTorrent refuses some unsafe paths itself. Only the text tells that from its other reasons for this exception.
+        catch (ArgumentException e) when (e.Message.StartsWith("The path '", StringComparison.Ordinal)) { throw new InvalidOperationException(UnsafePaths, e); }
         catch (Exception e) { throw new InvalidOperationException(NotATorrent, e); }
         List<string> paths = [.. torrent.Files.Select(f => f.Path)];
         // Also as they will be on disk: replacing a character can make a device name.

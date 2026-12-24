@@ -44,4 +44,5 @@ public sealed record TorrentDetails(string InfoHash, long TotalSize, double Acti
 public sealed record TorrentInspection(string Token, string Name, bool Ready, string Category, IReadOnlyList<TorrentFileInfo> Files);
 public sealed record TorrentSettings(
     int MaxActive, int DownloadLimitKbps, int UploadLimitKbps, double StopRatio, int StopMinutes, int Port, bool PortForwarding,
-    bool Dht, bool PeerExchange, bool LocalDiscovery, string Encryption, string BlocklistPath, bool HandleLinks, bool OpenDownloadedTorrents);
+    bool Dht, bool PeerExchange, bool LocalDiscovery, string Encryption, string BlocklistPath, bool HandleLinks, bool OpenDownloadedTorrents,
+    string? MissingBlocklist = null);

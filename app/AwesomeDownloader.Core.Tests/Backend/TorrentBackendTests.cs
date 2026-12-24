@@ -74,7 +74,7 @@ public sealed class TorrentBackendTests : IAsyncDisposable
     {
         var json = await (await Start()).CallAsync("snapshot", null, Ct);
 
-        Assert.Equal(["downloads", "integration", "settings", "torrentSettings", "torrents"], Keys(json).Order(StringComparer.Ordinal));
+        Assert.Equal(new[] { "downloads", "integration", "settings", "torrentSettings", "torrents" }.Order(), Keys(json));
         Assert.Equal(0, json.GetProperty("downloads").GetArrayLength());
         string[] settings = ["defaultDirectory", "maxConcurrent", "connections", "speedLimitKbps", "categoryDirectories", "notifyOnComplete",
             "revealOnComplete", "confirmBrowserDownloads", "hideCompletionDialog", "hideProgressDetails", "startWithWindows"];
@@ -83,7 +83,7 @@ public sealed class TorrentBackendTests : IAsyncDisposable
         Assert.Equal(integration.Order(), Keys(json.GetProperty("integration")));
         Assert.Equal(0, json.GetProperty("torrents").GetArrayLength());
         Assert.Equal(3, json.GetProperty("torrentSettings").GetProperty("maxActive").GetInt32());
-        Assert.Equal(typeof(TorrentSettings).GetProperties().Select(p => JsonNamingPolicy.CamelCase.ConvertName(p.Name)).Order(), Keys(json.GetProperty("torrentSettings")));
+        Assert.Equal(typeof(TorrentSettings).GetProperties().Select(p => JsonNamingPolicy.CamelCase.ConvertName(p.Name)).Where(name => name != "missingBlocklist").Order(), Keys(json.GetProperty("torrentSettings")));
         Assert.False(Directory.Exists(Dir("host", "data", "torrent-cache")));
     }
 
@@ -161,6 +161,29 @@ public sealed class TorrentBackendTests : IAsyncDisposable
         var torrent = Assert.Single(await Torrents(host));
         Assert.Equal(new CompletedDownload(id, torrent.Name, torrent.Path), done);
         Assert.Equal(300000, new FileInfo(done.Path!).Length);
+    }
+
+    [Fact]
+    public async Task CompletedBeforeAnyoneListensIsRaisedByUiReady()
+    {
+        var tracker = new TorrentFixture.Tracker();
+        _cleanup.Add(tracker);
+        var (plain, data, _) = TorrentFixture.Create(Dir("fixture"), ("movie.bin", 300000));
+        var torrentPath = TorrentFixture.WithTracker(plain, tracker.Url);
+        var seeder = await StartOffline("seeder");
+        await seeder.CallAsync("torrentSettings", new { stopRatio = 0 }, Ct);
+        await WaitForStatus(seeder, await Add(seeder, torrentPath, data), "seeding");
+        await tracker.HasPeer();
+
+        var host = await StartOffline();
+        var id = await Add(host, torrentPath, Dir("save"));
+        await WaitForStatus(host, id, "seeding");
+        await Task.Delay(500, Ct); // The event follows the status.
+        var completed = new List<CompletedDownload>();
+        host.Completed += completed.Add;
+        await host.CallAsync("uiReady", null, Ct);
+        await host.CallAsync("uiReady", null, Ct);
+        Assert.Equal(id, Assert.Single(completed).Id);
     }
 
     [Fact]

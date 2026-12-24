@@ -21,8 +21,9 @@ public sealed record TorrentSettingsPatch
     public bool HandleLinks { get; init; }
     public bool OpenDownloadedTorrents { get; init; }
 
-    public static int EncryptionIndex(string encryption) => Array.IndexOf(Encryptions, encryption);
-    public static string EncryptionAt(int index) => Encryptions[index];
+    // An unknown value shows as the default, and no choice counts as it, so that saving always sends a valid value.
+    public static int EncryptionIndex(string encryption) => Math.Max(0, Array.IndexOf(Encryptions, encryption));
+    public static string EncryptionAt(int index) => Encryptions[Math.Max(0, index)];
 
     // An empty NumberBox is NaN, which JSON cannot carry.
     private static double Number(double value) => double.IsNaN(value) ? 0 : value;

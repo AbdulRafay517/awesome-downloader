@@ -16,7 +16,12 @@ public abstract class TorrentTestBase : IAsyncLifetime
 
     public async ValueTask DisposeAsync()
     {
-        foreach (var engine in _engines) await engine.DisposeAsync();
+        // An engine left running would disturb the tests that follow.
+        List<Exception> failures = [];
+        foreach (var engine in _engines)
+            try { await engine.DisposeAsync(); }
+            catch (Exception e) { failures.Add(e); }
+        if (failures.Count > 0) throw new AggregateException(failures);
         Directory.Delete(_root, true);
     }
 
@@ -35,7 +40,8 @@ public abstract class TorrentTestBase : IAsyncLifetime
     private protected static JsonElement Json(object value) => EngineFixture.Json(value);
     private protected static Task Act(TorrentEngine engine, string id, string action) => engine.ActionAsync(id, action, Json(new { }));
     private protected static TorrentInfo Get(TorrentEngine engine, string id) => engine.Snapshot().Single(t => t.Id == id);
-    private protected static async Task<string> Message(Func<Task> action) => (await Assert.ThrowsAsync<InvalidOperationException>(action)).Message;
+    private protected static TorrentDetails Details(TorrentEngine engine, string id) => engine.DetailsAsync(id).GetAwaiter().GetResult();
+    private protected static async Task<string> Message(Func<Task> action) => (await Assert.ThrowsAnyAsync<InvalidOperationException>(action)).Message;
 
     private protected static void AssertSameFiles(string expected, string actual)
     {
