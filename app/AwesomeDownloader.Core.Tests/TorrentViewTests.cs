@@ -87,4 +87,18 @@ public class TorrentViewTests
         Assert.Equal("12 / 34", TorrentView.Swarm(T()));
         Assert.Equal("0.50", TorrentView.RatioLabel(T()));
     }
+
+    [Fact]
+    public void SizeIsEmptyUntilTheFileListArrives()
+    {
+        Assert.Equal("", TorrentView.SizeLabel(TorrentView.AsDownload(T("metadata", size: 0, downloaded: 0))));
+        Assert.Equal("100 B", TorrentView.SizeLabel(Torrent("paused")));
+    }
+
+    [Theory]
+    [InlineData(@"C:\Downloads\ubuntu.iso", ".iso")]
+    [InlineData(@"C:\Downloads\Some Folder", "")]
+    [InlineData(null, "")]
+    public void IconComesFromThePathNotTheName(string? path, string extension) =>
+        Assert.Equal(extension, TorrentView.IconExtension(TorrentView.AsDownload(T() with { Name = "Show.v1.exe", Path = path })));
 }

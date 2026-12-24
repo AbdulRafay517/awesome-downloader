@@ -7,6 +7,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.Windows.Storage.Pickers;
+using Windows.ApplicationModel.DataTransfer;
 
 namespace AwesomeDownloader;
 
@@ -23,9 +24,13 @@ public sealed partial class MainWindow : Window
     private string _filter = "all", _search = "", _sort = "createdAt";
     private string? _category;
     private TreeViewNode? _viewNode;
-    private bool _ascending;
+    private bool _ascending, _reconciling;
+    private Download? _torrent;
 
     public ObservableCollection<DownloadRow> Rows { get; } = [];
+
+    // The torrent that is the whole selection, again whenever its data changes; null for any other selection.
+    public event Action<Download?>? PrimaryChanged;
 
     public MainWindow()
     {
@@ -41,7 +46,7 @@ public sealed partial class MainWindow : Window
         Render();
     }
 
-    private static IReadOnlyList<Download> All => App.Current.Snapshot?.Downloads ?? [];
+    internal static IReadOnlyList<Download> All => App.Current.Snapshot is { } snapshot ? TorrentView.Merge(snapshot) : [];
     private List<Download> Selected => List.SelectedItems.Cast<DownloadRow>().Select(r => r.Data).ToList();
     private Download? Primary => (List.SelectedItem as DownloadRow)?.Data;
 
@@ -61,10 +66,12 @@ public sealed partial class MainWindow : Window
     private void Render()
     {
         if (App.Current.Snapshot is not { } snapshot) return;
-        var all = snapshot.Downloads;
+        var all = All;
         var visible = all.Where(d => Format.Matches(d, _filter, _category, _search))
             .Order(Comparer<Download>.Create((a, b) => Compare(a, b, _sort, _ascending))).ToList();
-        Reconcile(visible);
+        _reconciling = true;
+        try { Reconcile(visible); }
+        finally { _reconciling = false; }
         EmptyState.Visibility = visible.Count > 0 ? Visibility.Collapsed : Visibility.Visible;
         EmptyMessage.Text = _search.Length > 0 ? "No downloads match your search." : "No downloads to display.";
         var complete = all.Count(d => Format.StatusOf(d) == "completed");
@@ -74,6 +81,17 @@ public sealed partial class MainWindow : Window
         var needsBrowser = snapshot.Integration.Packaged && !snapshot.Integration.Browsers.Any(b => b.Connected);
         ToolTipService.SetToolTip(IntegrationButton, needsBrowser ? "No browser integration is connected. Click to set it up." : "Browser Integration");
         UpdateControls();
+        RaisePrimary();
+    }
+
+    private void RaisePrimary()
+    {
+        // Reconcile drops and restores the selection of a row that moves.
+        if (_reconciling) return;
+        var torrent = List.SelectedItems.Count == 1 && Primary is { } d && Format.IsTorrent(d) ? d : null;
+        if (torrent == _torrent) return;
+        _torrent = torrent;
+        PrimaryChanged?.Invoke(torrent);
     }
 
     // Update rows in place so selection and scroll position survive every snapshot.
@@ -107,10 +125,10 @@ public sealed partial class MainWindow : Window
         var selected = Selected.Where(d => !_pending.Contains(d.Id)).ToList();
         var d = Primary;
         var all = All;
-        ResumeButton.IsEnabled = selected.Any(x => Format.CanResume(x) || x.NeedsReview);
+        ResumeButton.IsEnabled = selected.Any(x => Format.CanResume(x) || x.NeedsReview || Format.CanSeedAgain(x));
         StopButton.IsEnabled = selected.Any(Format.CanPause);
         RemoveButton.IsEnabled = selected.Count > 0;
-        OpenButton.IsEnabled = d is not null && Format.StatusOf(d) == "completed";
+        OpenButton.IsEnabled = d is not null && Format.IsFinished(d);
         RevealButton.IsEnabled = DetailsButton.IsEnabled = d is not null;
         PauseAllButton.IsEnabled = StopQueueButton.IsEnabled = all.Any(Format.CanPause);
         ResumeAllButton.IsEnabled = all.Any(Format.CanResume);
@@ -126,11 +144,13 @@ public sealed partial class MainWindow : Window
         _toastTimer.Start();
     }
 
-    private async Task PerformAction(Download d, string action)
+    private Task PerformAction(Download d, string action) => PerformAction(d, () => RunAction(d, action));
+
+    private async Task PerformAction(Download d, Func<Task> work)
     {
         if (!_pending.Add(d.Id)) return;
         UpdateControls();
-        try { await RunAction(d, action); }
+        try { await work(); }
         catch (Exception e) { Notify(e.Message, true); }
         finally
         {
@@ -145,17 +165,24 @@ public sealed partial class MainWindow : Window
         switch (action)
         {
             case "open" or "openWith":
-                if (Format.StatusOf(d) != "completed" || string.IsNullOrEmpty(d.Path)) throw new InvalidOperationException("This download has not finished.");
+                if (!Format.IsFinished(d) || string.IsNullOrEmpty(d.Path)) throw new InvalidOperationException("This download has not finished.");
                 if (action == "open") Shell.Open(d.Path); else Shell.OpenWith(d.Path);
+                break;
+            // A torrent with several files is a folder, which is what opens then.
+            case "reveal" when Format.IsTorrent(d) && Directory.Exists(d.Path):
+                Shell.Open(d.Path);
                 break;
             case "reveal":
                 Shell.Reveal(d.Path, d.Directory ?? "");
                 break;
             default:
-                await App.Current.Backend.CallAsync("action", new { id = d.Id, action });
+                if (Format.IsTorrent(d)) await TorrentAction(new { id = d.Id, action = action == "retry" ? "resume" : action });
+                else await App.Current.Backend.CallAsync("action", new { id = d.Id, action });
                 break;
         }
     }
+
+    private static Task TorrentAction(object parameters) => App.Current.Backend.CallAsync("torrentAction", parameters);
 
     // Also the Scheduler's Start Queue / Stop Queue (renderer commands.resumeAll / pauseAll).
     internal static async Task BulkAction(string action)
@@ -190,6 +217,7 @@ public sealed partial class MainWindow : Window
     {
         _filter = filter;
         _category = category;
+        TorrentColumns.Shared.Show(filter.StartsWith("torrents", StringComparison.Ordinal));
         Render();
     }
 
@@ -206,11 +234,74 @@ public sealed partial class MainWindow : Window
     private void ResizeSidebar(double change) =>
         SidebarColumn.Width = new GridLength(Math.Clamp(SidebarColumn.ActualWidth + change, SidebarColumn.MinWidth, SidebarColumn.MaxWidth));
 
-    private void OnSelectionChanged(object sender, SelectionChangedEventArgs e) => UpdateControls();
+    private void OnSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        UpdateControls();
+        RaisePrimary();
+    }
 
     private void OnRowDoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
     {
-        if ((e.OriginalSource as FrameworkElement)?.DataContext is DownloadRow row) Guard(() => OpenProgress(row.Id));
+        if ((e.OriginalSource as FrameworkElement)?.DataContext is DownloadRow row) OpenRow(row);
+    }
+
+    // Torrents have no progress window: a finished one opens its folder, any other shows in the details pane.
+    private void OpenRow(DownloadRow row)
+    {
+        if (!Format.IsTorrent(row.Data)) Guard(() => OpenProgress(row.Id));
+        else if (Format.IsFinished(row.Data)) Guard(() => PerformAction(row.Data, "reveal"));
+        else
+        {
+            if (List.SelectedItems.Count > 1) List.SelectedItems.Clear();
+            List.SelectedItem = row;
+        }
+    }
+
+    // Raised for a right-click, a long press and the menu key; the last has the ListViewItem itself as its source.
+    private void OnRowContextRequested(UIElement sender, ContextRequestedEventArgs e)
+    {
+        if (((e.OriginalSource as FrameworkElement)?.DataContext ?? (e.OriginalSource as ListViewItem)?.Content) is not DownloadRow row) return;
+        if (row.Data.Torrent is null) return;
+        e.Handled = true;
+        if (!List.SelectedItems.Contains(row)) List.SelectedItem = row;
+        UpdateControls();
+        var menu = TorrentMenu(row.Data, row.Data.Torrent);
+        if (e.TryGetPosition(List, out var point)) menu.ShowAt(List, point);
+        else menu.ShowAt((FrameworkElement)e.OriginalSource);
+    }
+
+    // The first three are the toolbar's and act on the whole selection; the rest are for the torrent that was clicked.
+    private MenuFlyout TorrentMenu(Download d, TorrentInfo torrent)
+    {
+        var menu = new MenuFlyout();
+        void Add(MenuFlyoutItem item, bool enabled, RoutedEventHandler click)
+        {
+            item.IsEnabled = enabled;
+            item.Click += click;
+            menu.Items.Add(item);
+        }
+        var idle = !_pending.Contains(d.Id);
+        Add(new() { Text = "Resume" }, ResumeButton.IsEnabled, OnResume);
+        Add(new() { Text = "Stop" }, StopButton.IsEnabled, OnStop);
+        // Not sent by the menu item: OnRemove takes that for the Delete key.
+        Add(new() { Text = "Delete" }, RemoveButton.IsEnabled, (_, e) => OnRemove(RemoveButton, e));
+        menu.Items.Add(new MenuFlyoutSeparator());
+        Add(new() { Text = "Force re-check" }, idle, (_, _) => Guard(() => PerformAction(d, "recheck")));
+        var sequential = new ToggleMenuFlyoutItem { Text = "Download in sequential order", IsChecked = torrent.Sequential };
+        Add(sequential, idle, (_, _) => Guard(() => PerformAction(d, () => TorrentAction(new { id = d.Id, action = "sequential", enabled = !torrent.Sequential }))));
+        Add(new() { Text = "Set location…" }, idle, (_, _) => Guard(async () =>
+        {
+            if (await DownloadForm.PickFolderAsync(this) is { } directory) await PerformAction(d, () => TorrentAction(new { id = d.Id, action = "move", directory }));
+        }));
+        Add(new() { Text = "Open containing folder" }, idle, (_, _) => Guard(() => PerformAction(d, "reveal")));
+        Add(new() { Text = "Copy magnet link" }, torrent.Magnet is not null, (_, _) => Guard(() =>
+        {
+            var package = new DataPackage();
+            package.SetText(torrent.Magnet);
+            Clipboard.SetContent(package);
+            return Task.CompletedTask;
+        }));
+        return menu;
     }
 
     private async Task OpenProgress(string id)
@@ -246,6 +337,9 @@ public sealed partial class MainWindow : Window
             case "Programs": SetView("all", "Programs"); break;
             case "Video": SetView("all", "Video"); break;
             case "Other": SetView("all", "Other"); break;
+            case "Torrents": SetView("torrents", null); break;
+            case "Downloading": SetView("torrentsDownloading", null); break;
+            case "Seeding": SetView("torrentsSeeding", null); break;
             case "Unfinished": SetView("unfinished", null); break;
             case "Finished": SetView("completed", null); break;
             case "Queues": SetView("queued", null); break;
@@ -279,7 +373,7 @@ public sealed partial class MainWindow : Window
 
     private void OnDetails(object sender, RoutedEventArgs e)
     {
-        if (Primary is { } d) Guard(() => OpenProgress(d.Id));
+        if (List.SelectedItem is DownloadRow row) OpenRow(row);
     }
 
     private void OnOpen(object sender, RoutedEventArgs e)
@@ -295,7 +389,7 @@ public sealed partial class MainWindow : Window
     private void OnResume(object sender, RoutedEventArgs e) => Guard(async () =>
     {
         if (Primary is { NeedsReview: true } review) { await OpenProgress(review.Id); return; }
-        await Task.WhenAll(Selected.Where(Format.CanResume)
+        await Task.WhenAll(Selected.Where(d => Format.CanResume(d) || Format.CanSeedAgain(d))
             .Select(d => PerformAction(d, Format.StatusOf(d) is "failed" or "cancelled" ? "retry" : "resume")));
     });
 
@@ -310,6 +404,15 @@ public sealed partial class MainWindow : Window
         {
             var targets = Selected.Where(d => !_pending.Contains(d.Id)).ToList();
             if (targets.Count == 0) return;
+            if (targets.Exists(Format.IsTorrent))
+            {
+                var answer = await App.Current.ShowDialogAsync(null, $"Delete {targets.Count} item(s) from the list?", "Cancel", "OK", "Delete with files");
+                if (answer == ContentDialogResult.None) return;
+                await Task.WhenAll(targets.Select(d => answer == ContentDialogResult.Secondary && Format.IsTorrent(d)
+                    ? PerformAction(d, () => TorrentAction(new { id = d.Id, action = "remove", deleteData = true }))
+                    : PerformAction(d, "remove")));
+                return;
+            }
             // Single-row copy is renderer performAction's; the multi-row copy adapts removeCompleted's.
             var message = targets.Count == 1
                 ? $"Delete “{targets[0].Filename ?? "this download"}” from the download list?\n\nThe downloaded file will remain on your PC."
@@ -335,7 +438,7 @@ public sealed partial class MainWindow : Window
             picker.FileTypeChoices.Add("URL list", [".txt"]);
             var result = await picker.PickSaveFileAsync();
             if (result is null) return;
-            await File.WriteAllTextAsync(result.Path, string.Join("\r\n", All.Select(d => d.Url)));
+            await File.WriteAllTextAsync(result.Path, string.Join("\r\n", All.Select(d => d.Url).Where(url => !string.IsNullOrEmpty(url))));
         }
         catch (Exception ex) { await App.Current.ShowDialogAsync("Could not export downloads", ex.Message, "OK"); }
     });

@@ -121,6 +121,12 @@
                                 <TreeViewNode Content="Other" />
                             </TreeViewNode.Children>
                         </TreeViewNode>
+                        <TreeViewNode Content="Torrents" IsExpanded="True">
+                            <TreeViewNode.Children>
+                                <TreeViewNode Content="Downloading" />
+                                <TreeViewNode Content="Seeding" />
+                            </TreeViewNode.Children>
+                        </TreeViewNode>
                         <TreeViewNode Content="Unfinished" />
                         <TreeViewNode Content="Finished" />
                         <TreeViewNode Content="Grabber projects" />
@@ -131,11 +137,12 @@
 
             <Grid Grid.Column="1">
                 <Grid.RowDefinitions>
-                    <RowDefinition Height="*" />
+                    <RowDefinition Height="*" MinHeight="120" />
+                    <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
                 <ListView x:Name="List" Background="{ThemeResource LayerFillColorDefaultBrush}" SelectionMode="Extended" IsDoubleTapEnabled="True"
-                          ItemsSource="{x:Bind Rows}" SelectionChanged="OnSelectionChanged" DoubleTapped="OnRowDoubleTapped">
+                          ItemsSource="{x:Bind Rows}" SelectionChanged="OnSelectionChanged" DoubleTapped="OnRowDoubleTapped" ContextRequested="OnRowContextRequested">
                     <ListView.Header>
                         <Grid Padding="12,2" Background="{ThemeResource SubtleFillColorSecondaryBrush}" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,0,1">
                             <Grid.ColumnDefinitions>
@@ -144,6 +151,9 @@
                                 <ColumnDefinition Width="85" />
                                 <ColumnDefinition Width="75" />
                                 <ColumnDefinition Width="90" />
+                                <ColumnDefinition Width="{x:Bind local:TorrentColumns.Shared.Up, Mode=OneWay}" />
+                                <ColumnDefinition Width="{x:Bind local:TorrentColumns.Shared.Swarm, Mode=OneWay}" />
+                                <ColumnDefinition Width="{x:Bind local:TorrentColumns.Shared.Ratio, Mode=OneWay}" />
                                 <ColumnDefinition Width="115" />
                             </Grid.ColumnDefinitions>
                             <Button Style="{StaticResource HeaderButton}" Tag="filename" Content="File Name" Click="OnSort" />
@@ -151,7 +161,10 @@
                             <Button Grid.Column="2" Style="{StaticResource HeaderButton}" Tag="status" Content="Status" Click="OnSort" />
                             <TextBlock Grid.Column="3" Text="Time left" VerticalAlignment="Center" />
                             <TextBlock Grid.Column="4" Text="Transfer rate" VerticalAlignment="Center" />
-                            <Button Grid.Column="5" Style="{StaticResource HeaderButton}" Tag="createdAt" Content="Last Try..." Click="OnSort" />
+                            <TextBlock Grid.Column="5" Text="Up" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="6" Text="Seeds / Peers" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="7" Text="Ratio" VerticalAlignment="Center" />
+                            <Button Grid.Column="8" Style="{StaticResource HeaderButton}" Tag="createdAt" Content="Last Try..." Click="OnSort" />
                         </Grid>
                     </ListView.Header>
                     <ListView.ItemContainerStyle>
@@ -170,6 +183,9 @@
                                     <ColumnDefinition Width="85" />
                                     <ColumnDefinition Width="75" />
                                     <ColumnDefinition Width="90" />
+                                    <ColumnDefinition Width="{x:Bind local:TorrentColumns.Shared.Up, Mode=OneWay}" />
+                                    <ColumnDefinition Width="{x:Bind local:TorrentColumns.Shared.Swarm, Mode=OneWay}" />
+                                    <ColumnDefinition Width="{x:Bind local:TorrentColumns.Shared.Ratio, Mode=OneWay}" />
                                     <ColumnDefinition Width="115" />
                                 </Grid.ColumnDefinitions>
                                 <Grid ColumnSpacing="5">
@@ -187,7 +203,10 @@
                                 <TextBlock Grid.Column="2" Text="{x:Bind Status, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind StatusTip, Mode=OneWay}" TextTrimming="CharacterEllipsis" />
                                 <TextBlock Grid.Column="3" Text="{x:Bind TimeLeft, Mode=OneWay}" TextTrimming="CharacterEllipsis" />
                                 <TextBlock Grid.Column="4" Text="{x:Bind Rate, Mode=OneWay}" TextTrimming="CharacterEllipsis" />
-                                <TextBlock Grid.Column="5" Text="{x:Bind LastTry, Mode=OneWay}" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Grid.Column="5" Text="{x:Bind Up, Mode=OneWay}" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Grid.Column="6" Text="{x:Bind Swarm, Mode=OneWay}" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Grid.Column="7" Text="{x:Bind Ratio, Mode=OneWay}" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Grid.Column="8" Text="{x:Bind LastTry, Mode=OneWay}" TextTrimming="CharacterEllipsis" />
                             </Grid>
                         </DataTemplate>
                     </ListView.ItemTemplate>
@@ -195,14 +214,15 @@
                 <TextBlock x:Name="EmptyState" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" IsHitTestVisible="False">
                     <Run x:Name="EmptyMessage" Text="No downloads to display." /><LineBreak /><Run Text="Click Add URL to start a download." />
                 </TextBlock>
-                <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="6" Padding="6,4">
+                <Grid x:Name="DetailsHost" Grid.Row="1" />
+                <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="6" Padding="6,4">
                     <TextBlock Text="Find:" VerticalAlignment="Center" />
                     <AutoSuggestBox x:Name="Search" Width="220" PlaceholderText="File name or URL" TextChanged="OnSearchChanged" />
                     <Button x:Name="OpenButton" Content="Open" Click="OnOpen" IsEnabled="False" />
                     <Button x:Name="RevealButton" Content="Open folder" Click="OnReveal" IsEnabled="False" />
                     <Button x:Name="DetailsButton" Content="Properties" Click="OnDetails" IsEnabled="False" />
                 </StackPanel>
-                <InfoBar x:Name="Toast" Grid.RowSpan="2" VerticalAlignment="Bottom" Margin="5,0,8,40" IsOpen="False" />
+                <InfoBar x:Name="Toast" Grid.RowSpan="3" VerticalAlignment="Bottom" Margin="5,0,8,40" IsOpen="False" />
             </Grid>
             <local:ResizeCursorPanel Width="8" HorizontalAlignment="Right" Margin="0,0,-4,0" Canvas.ZIndex="1">
                 <Thumb IsTabStop="True" UseSystemFocusVisuals="True" DragDelta="OnSidebarDrag" KeyDown="OnSidebarKey" AutomationProperties.Name="Resize categories">

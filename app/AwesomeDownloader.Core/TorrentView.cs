@@ -26,6 +26,12 @@ public static class TorrentView
         var status => status,
     };
 
+    // A magnet link has no size until its file list arrives.
+    public static string SizeLabel(Download d) => d.Total > 0 ? Format.SizeLabel(d) : "";
+
+    // From the path, which for a single file is that file. A name like "Show.v1" has no real extension.
+    public static string IconExtension(Download d) => Format.ExtensionKey(d with { Filename = null });
+
     public static string Rate(TorrentInfo t) => $"↓ {Format.Bytes(t.DownSpeed)}/sec ↑ {Format.Bytes(t.UpSpeed)}/sec";
 
     public static string Swarm(TorrentInfo t) => $"{t.Seeds} / {t.Peers}";

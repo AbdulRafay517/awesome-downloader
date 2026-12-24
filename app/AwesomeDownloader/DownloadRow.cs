@@ -6,6 +6,28 @@ using Microsoft.UI.Xaml.Media;
 
 namespace AwesomeDownloader;
 
+// The torrent-only columns. One object for the header and every row, so their widths always change together.
+public sealed class TorrentColumns : INotifyPropertyChanged
+{
+    private bool _shown;
+
+    public static TorrentColumns Shared { get; } = new();
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    public GridLength Up => Width(80);
+    public GridLength Swarm => Width(90);
+    public GridLength Ratio => Width(60);
+
+    public void Show(bool shown)
+    {
+        if (_shown == shown) return;
+        _shown = shown;
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(null)); // null: every property changed.
+    }
+
+    private GridLength Width(double width) => new(_shown ? width : 0);
+}
+
 public sealed class DownloadRow : INotifyPropertyChanged
 {
     public DownloadRow(Download data)
@@ -25,6 +47,9 @@ public sealed class DownloadRow : INotifyPropertyChanged
     public string StatusTip { get; private set; } = "";
     public string TimeLeft { get; private set; } = "";
     public string Rate { get; private set; } = "";
+    public string Up { get; private set; } = "";
+    public string Swarm { get; private set; } = "";
+    public string Ratio { get; private set; } = "";
     public string LastTry { get; private set; } = "";
     public ImageSource? Icon { get; private set; }
     public Visibility IconFallback => Icon is null ? Visibility.Visible : Visibility.Collapsed;
@@ -36,7 +61,8 @@ public sealed class DownloadRow : INotifyPropertyChanged
         Data = d;
         var status = Format.StatusOf(d);
         var percent = Format.Percentage(d);
-        var label = status switch
+        var isTorrent = Format.IsTorrent(d);
+        var label = isTorrent ? TorrentView.StatusLabel(d) : status switch
         {
             "completed" => "Complete",
             "downloading" => percent is { } p ? p.ToString("0.00", CultureInfo.InvariantCulture) + "%" : "Receiving data…",
@@ -51,13 +77,16 @@ public sealed class DownloadRow : INotifyPropertyChanged
         };
         var downloading = status == "downloading";
         Set(nameof(FileName), FileName, d.Filename ?? "Preparing file…", v => FileName = v);
-        Set(nameof(Size), Size, Format.SizeLabel(d), v => Size = v);
+        Set(nameof(Size), Size, isTorrent ? TorrentView.SizeLabel(d) : Format.SizeLabel(d), v => Size = v);
         Set(nameof(Status), Status, label, v => Status = v);
         Set(nameof(StatusTip), StatusTip, string.IsNullOrEmpty(d.Error) ? label : d.Error, v => StatusTip = v);
         Set(nameof(TimeLeft), TimeLeft, downloading ? Format.TimeLeft(d) : "", v => TimeLeft = v);
         Set(nameof(Rate), Rate, downloading ? Format.Bytes(d.Speed ?? 0) + "/sec" : "", v => Rate = v);
+        Set(nameof(Up), Up, d.Torrent is { } t ? Format.Bytes(t.UpSpeed) + "/sec" : "", v => Up = v);
+        Set(nameof(Swarm), Swarm, d.Torrent is { } s ? TorrentView.Swarm(s) : "", v => Swarm = v);
+        Set(nameof(Ratio), Ratio, d.Torrent is { } r ? TorrentView.RatioLabel(r) : "", v => Ratio = v);
         Set(nameof(LastTry), LastTry, d.CreatedAt?.ToLocalTime().ToString("g", CultureInfo.CurrentCulture) ?? "", v => LastTry = v);
-        var extension = Format.ExtensionKey(d);
+        var extension = isTorrent ? TorrentView.IconExtension(d) : Format.ExtensionKey(d);
         if (extension != _extension)
         {
             _extension = extension;
