@@ -11,6 +11,7 @@ namespace AwesomeDownloader;
 public sealed partial class OptionsWindow : Window
 {
     private bool _closed;
+    private string _loadedBlocklist = "";
 
     public OptionsWindow()
     {
@@ -49,9 +50,16 @@ public sealed partial class OptionsWindow : Window
         PeerExchange.IsChecked = torrents.PeerExchange;
         LocalDiscovery.IsChecked = torrents.LocalDiscovery;
         Encryption.SelectedIndex = TorrentSettingsPatch.EncryptionIndex(torrents.Encryption);
-        BlocklistPath.Text = torrents.BlocklistPath;
+        BlocklistPath.Text = _loadedBlocklist = torrents.BlocklistPath;
+        if (torrents.MissingBlocklist is { } missing) ShowMissingBlocklist(missing);
         HandleLinks.IsChecked = torrents.HandleLinks;
         OpenDownloadedTorrents.IsChecked = torrents.OpenDownloadedTorrents;
+    }
+
+    private void ShowMissingBlocklist(string path)
+    {
+        BlocklistMissing.Text = $"The blocklist file {path} is missing, so the option was cleared and nothing is blocked.";
+        BlocklistMissing.Visibility = Visibility.Visible;
     }
 
     private TorrentSettingsPatch TorrentPatch() => new()
@@ -82,6 +90,12 @@ public sealed partial class OptionsWindow : Window
     private void OnOk(object sender, RoutedEventArgs e) => Guard(async () =>
     {
         Error.Visibility = Visibility.Collapsed;
+        // Deleted since it was chosen. Said before anything is saved, so that nobody loses the blocklist without knowing.
+        if (TorrentSection.IsEnabled && _loadedBlocklist.Length > 0 && BlocklistPath.Text.Trim() == _loadedBlocklist && !File.Exists(_loadedBlocklist))
+        {
+            BlocklistPath.Text = "";
+            throw new InvalidOperationException($"The blocklist file {_loadedBlocklist} is missing, so the option was cleared. Select OK to save without a blocklist, or choose another file.");
+        }
         Ok.IsEnabled = false;
         try
         {

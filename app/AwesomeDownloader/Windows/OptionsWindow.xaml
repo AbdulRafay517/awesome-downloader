@@ -76,6 +76,7 @@
                             <Button Grid.Column="1" Content="Browse…" Click="OnBrowseBlocklist" AutomationProperties.Name="Browse for an IP blocklist file" />
                             <Button Grid.Column="2" Content="Clear" Click="OnClearBlocklist" AutomationProperties.Name="Clear the IP blocklist file" />
                         </Grid>
+                        <TextBlock x:Name="BlocklistMissing" Foreground="{ThemeResource SystemFillColorCautionBrush}" FontSize="12" TextWrapping="Wrap" Visibility="Collapsed" />
                         <CheckBox x:Name="HandleLinks" Content="Open magnet links and .torrent files with Awesome Downloader" />
                         <CheckBox x:Name="OpenDownloadedTorrents" Content="Open the add dialog when a .torrent file finishes downloading" />
                     </StackPanel>

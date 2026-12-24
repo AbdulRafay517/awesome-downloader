@@ -32,6 +32,7 @@ public sealed partial class TorrentDetailsPane : UserControl
     private double _height = 180;
     private bool _isCollapsed, _isWindowVisible, _isPolling;
     private int _sent;
+    private string? _pollFailure;
 
     public ObservableCollection<TorrentDetailRow> GeneralRows { get; } = [];
     public ObservableCollection<TorrentDetailRow> PeerRows { get; } = [];
@@ -92,13 +93,19 @@ public sealed partial class TorrentDetailsPane : UserControl
         try
         {
             var details = await App.Current.Backend.CallAsync<TorrentDetails>("torrentDetails", new { id });
+            _pollFailure = null;
             // Another torrent may be selected by now. And an answer from before a change of priorities still has the old ones.
             if (_torrent?.Id == id) ShowDetails(id, details, withPriorities: sent == _sent && !_sending.ContainsKey(id));
         }
         // The torrent was just removed, or the app is closing. If neither, the next poll may do better.
         catch (Exception e) when (e is BackendException or OperationCanceledException) { }
         // An exception escaping async void would end the process.
-        catch (Exception e) { App.Log("Showing torrent details failed", e); }
+        catch (Exception e)
+        {
+            // The same failure would otherwise fill the log, once a second.
+            if (e.Message != _pollFailure) App.Log("Showing torrent details failed", e);
+            _pollFailure = e.Message;
+        }
         finally { _isPolling = false; }
     }
 

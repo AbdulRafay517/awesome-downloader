@@ -183,6 +183,15 @@ public partial class App : Application
         BringToFront(window);
     }
 
+    // Another address of a torrent that a window has open already. False when that window cannot be found.
+    internal bool SwitchToOpenTorrent(string token, AddTorrentWindow duplicate)
+    {
+        if (_addTorrents.Values.FirstOrDefault(w => w.Token == token) is not { } window) return false;
+        duplicate.Close();
+        BringToFront(window);
+        return true;
+    }
+
     internal void ShowTorrent(string id)
     {
         ShowMain();

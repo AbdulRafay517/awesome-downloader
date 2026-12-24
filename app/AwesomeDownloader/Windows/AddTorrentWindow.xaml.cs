@@ -1,4 +1,5 @@
 using AwesomeDownloader.Core;
+using AwesomeDownloader.Core.Backend;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
@@ -14,6 +15,8 @@ public sealed partial class AddTorrentWindow : Window
     private string? _token;
     private TorrentFileTree? _files;
     private bool _ended, _closed, _browsed;
+
+    internal string? Token => _token;
 
     public AddTorrentWindow(string source)
     {
@@ -57,6 +60,7 @@ public sealed partial class AddTorrentWindow : Window
         catch (Exception e)
         {
             if (_ended) return;
+            if (e.InnerException is TorrentAlreadyOpenException open && App.Current.SwitchToOpenTorrent(open.Token, this)) return;
             await App.Current.ShowDialogAsync("Could not add torrent", e.Message, "OK", owner: this);
             if (!_ended) Close();
         }
@@ -84,7 +88,7 @@ public sealed partial class AddTorrentWindow : Window
     private void UpdateSelection()
     {
         if (_ended || _files is null) return;
-        Selection.Text = $"Selected: {Format.Bytes(_files.SelectedSize)} of {_files.SizeLabel}";
+        Selection.Text = _files.SelectionLabel;
         Later.IsEnabled = Start.IsEnabled = _token is not null && _files.SelectedCount > 0;
     }
 
