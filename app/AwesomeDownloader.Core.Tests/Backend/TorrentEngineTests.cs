@@ -153,7 +153,7 @@ public sealed class TorrentEngineTests : TorrentTestBase
     public async Task MagnetWithUnsafePathsFailsItsInspection()
     {
         await using var tracker = new Tracker();
-        var bad = WithTracker(WithFilePath(Create(Dir("source"), ("a.bin", 1000), ("b.bin", 1000)).TorrentPath, "ok.txt:stream"), tracker.Url);
+        var bad = WithTracker(WithFilePath(Create(Dir("source"), ("a.bin", 1000), ("b.bin", 1000)).TorrentPath, @"Season: 01\x.mkv"), tracker.Url);
         var torrent = Torrent.Load(bad);
         // Our own engine refuses this torrent, so the peer that offers it is a bare MonoTorrent one.
         using var peer = new ClientEngine(new EngineSettingsBuilder
@@ -175,7 +175,7 @@ public sealed class TorrentEngineTests : TorrentTestBase
             catch (InvalidOperationException e) { message = e.Message; }
             return message is not null;
         }, 30000);
-        Assert.Equal("This torrent contains unsafe file paths.", message);
+        Assert.Equal("This torrent has a folder name that Windows does not allow.", message);
         Assert.Equal("This torrent is no longer available.", await Message(() => engine.InspectAsync(Json(new { token }))));
         // No record is left to clash with.
         Assert.False((await engine.InspectAsync(Json(new { source = magnet }))).Ready);

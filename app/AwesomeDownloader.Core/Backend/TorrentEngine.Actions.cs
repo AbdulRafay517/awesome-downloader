@@ -117,11 +117,11 @@ internal sealed partial class TorrentEngine
     }
 
     // Where the files of a torrent are when it is saved in directory, in the order of its file list.
-    private static string[] DataFiles(byte[] metadata, string directory)
+    internal static string[] DataFiles(byte[] metadata, string directory)
     {
         var files = TorrentSource.Files(metadata);
-        var root = files.Count > 1 ? Path.Combine(directory, EscapeFolder(Torrent.Load(metadata).Name)) : directory;
-        var paths = files.Select(f => Path.GetFullPath(Path.Combine(root, EscapeFile(f.Path)))).ToArray();
+        var root = files.Count > 1 ? TorrentSource.FolderOnDisk(directory, Torrent.Load(metadata).Name) : directory;
+        var paths = files.Select(f => TorrentSource.FileOnDisk(root, f.Path)).ToArray();
         // Files refuses such paths already. This decides what gets deleted, so look once more.
         if (paths.Any(p => Path.GetRelativePath(directory, p) is var relative && (Path.IsPathRooted(relative) || relative.Split(Path.DirectorySeparatorChar)[0] == "..")))
             throw new InvalidOperationException("This torrent contains unsafe file paths.");

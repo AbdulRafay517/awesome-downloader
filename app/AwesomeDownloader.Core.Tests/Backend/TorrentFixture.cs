@@ -63,6 +63,14 @@ internal static class TorrentFixture
 
     public static string WithName(string torrentPath, string name) => Rewrite(torrentPath, info => info["name"] = new BEncodedString(name));
 
+    // Create makes even one file a list of files. In a real single-file torrent the name is that of the file.
+    public static string AsSingleFile(string torrentPath, string name) => Rewrite(torrentPath, info =>
+    {
+        info["length"] = ((BEncodedDictionary)((BEncodedList)info["files"])[0])["length"];
+        info["name"] = new BEncodedString(name);
+        info.Remove("files");
+    });
+
     public static string AsPrivate(string torrentPath) => Rewrite(torrentPath, info => info["private"] = new BEncodedNumber(1));
 
     // Several addresses make one group, which MonoTorrent treats as one tracker with stand-ins.

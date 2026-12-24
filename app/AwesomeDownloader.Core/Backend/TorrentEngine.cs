@@ -153,18 +153,9 @@ internal sealed partial class TorrentEngine : IAsyncDisposable
     private static string? DataPath(Entry e) => e.Files switch
     {
         [] => null,
-        [var only] => Path.Combine(e.Record.Directory, EscapeFile(only.Path)),
-        _ => Path.Combine(e.Record.Directory, EscapeFolder(e.Record.Name))
+        [var only] => TorrentSource.FileOnDisk(e.Record.Directory, only.Path),
+        _ => TorrentSource.FolderOnDisk(e.Record.Directory, e.Record.Name)
     };
-
-    // These replace invalid characters the way MonoTorrent does.
-    private static string EscapeFolder(string path) => Escape(path, Path.GetInvalidPathChars(), c => $"{(int)c:x}");
-
-    private static string EscapeFile(string path) => Path.Combine(EscapeFolder(Path.GetDirectoryName(path) ?? ""),
-        Escape(Path.GetFileName(path), Path.GetInvalidFileNameChars(), c => $"_{(int)c:x}_"));
-
-    private static string Escape(string text, char[] invalid, Func<char, string> replacement) =>
-        string.Concat(text.Select(c => invalid.Contains(c) ? replacement(c) : c.ToString()));
 
     private static TorrentRecord Clone(TorrentRecord r) => JsonSerializer.Deserialize<TorrentRecord>(JsonSerializer.SerializeToUtf8Bytes(r, Json), Json)!;
 

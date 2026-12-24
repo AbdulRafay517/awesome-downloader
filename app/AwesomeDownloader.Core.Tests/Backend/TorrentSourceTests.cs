@@ -9,6 +9,7 @@ public sealed class TorrentSourceTests : IDisposable
     private const string Hash = "0123456789abcdef0123456789abcdef01234567";
     private const string NotATorrent = "This is not a valid torrent file.";
     private const string Unsafe = "This torrent contains unsafe file paths.";
+    private const string BadFolder = "This torrent has a folder name that Windows does not allow.";
 
     private readonly string _root = Directory.CreateTempSubdirectory("ad-torrent-source-").FullName;
 
@@ -92,7 +93,9 @@ public sealed class TorrentSourceTests : IDisposable
     [InlineData("ok/../../x.exe")]
     [InlineData(@"\Windows\x.exe")]
     [InlineData(@"ok\..")]
-    [InlineData("ok.txt:stream")]
+    [InlineData("C:x")]
+    [InlineData(@"..\Season: 01\x.mkv")]
+    [InlineData("COM\u0001\\x.bin")] // MonoTorrent turns the control character into a digit.
     [InlineData("CON")]
     [InlineData("nul.txt")]
     [InlineData(@"sub\Lpt1.tar.gz")]
@@ -118,6 +121,26 @@ public sealed class TorrentSourceTests : IDisposable
     {
         var several = TorrentFixture.WithName(TwoFiles(), name);
         Assert.Equal(Unsafe, Message(() => TorrentSource.Files(File.ReadAllBytes(several))));
+        if (name.Length == 0) return; // MonoTorrent does not load a single file without a name.
+        var single = TorrentFixture.AsSingleFile(TorrentFixture.Create(Path.Combine(_root, "single"), ("a.bin", 1000)).TorrentPath, name);
+        Assert.Equal(Unsafe, Message(() => TorrentSource.Files(File.ReadAllBytes(single))));
+    }
+
+    // MonoTorrent uses these characters as they are in a folder name, but replaces them in a file name.
+    [Theory]
+    [InlineData("Star Trek: Picard S01", "episode.mkv")]
+    [InlineData("What If?", "episode.mkv")]
+    [InlineData("a*b", "episode.mkv")]
+    [InlineData("a<b", "episode.mkv")]
+    [InlineData("a>b", "episode.mkv")]
+    [InlineData("a\"b", "episode.mkv")]
+    [InlineData("Show", @"Season: 01\episode.mkv")]
+    [InlineData("Show", @"Season 01\Part?\episode.mkv")]
+    public void FolderNamesThatWindowsForbidsAreRejected(string name, string path)
+    {
+        var torrent = TorrentFixture.WithName(TorrentFixture.WithFilePath(TwoFiles(), path), name);
+        Assert.Equal(BadFolder, Message(() => TorrentSource.Files(File.ReadAllBytes(torrent))));
+        Assert.Equal(BadFolder, Message(() => TorrentSource.Parse(torrent)));
     }
 
     [Theory]

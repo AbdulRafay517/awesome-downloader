@@ -10,6 +10,9 @@ internal sealed record TorrentSource(string InfoHash, string Name, string? Magne
     private const int MaxDepth = 200;
     private const string NotATorrent = "This is not a valid torrent file.";
     private const string UnsafePaths = "This torrent contains unsafe file paths.";
+    private const string BadFolder = "This torrent has a folder name that Windows does not allow.";
+    // MonoTorrent replaces the other characters that Windows forbids, and in a file name these too.
+    private static readonly char[] NotInFolders = [':', '?', '*', '<', '>', '"'];
 
     public static TorrentSource Parse(string source)
     {
@@ -39,14 +42,39 @@ internal sealed record TorrentSource(string InfoHash, string Name, string? Magne
         // MonoTorrent refuses some unsafe paths itself, with a bare ArgumentException.
         catch (ArgumentException e) when (e.GetType() == typeof(ArgumentException) && e.ParamName is null) { throw new InvalidOperationException(UnsafePaths, e); }
         catch (Exception e) { throw new InvalidOperationException(NotATorrent, e); }
+        List<string> paths = [.. torrent.Files.Select(f => f.Path)];
+        // Also as they will be on disk: replacing a character can make a device name.
+        if (paths.Append(torrent.Name).Concat(paths.Select(EscapeFile)).Append(EscapeFolder(torrent.Name)).Any(IsUnsafe)) throw new InvalidOperationException(UnsafePaths);
         // The name is the folder of a multi-file torrent.
-        if (torrent.Files.Select(f => f.Path).Append(torrent.Name).Any(IsUnsafe)) throw new InvalidOperationException(UnsafePaths);
+        var folders = paths.Select(p => p[..(p.LastIndexOf('\\') + 1)]);
+        if (paths.Count > 1) folders = folders.Append(torrent.Name);
+        if (folders.Any(f => f.IndexOfAny(NotInFolders) >= 0)) throw new InvalidOperationException(BadFolder);
         return torrent;
     }
 
     // Windows drops trailing dots and spaces, so a segment of only those is empty, "." or "..". A leading separator makes an empty one.
     private static bool IsUnsafe(string path) =>
-        path.Contains(':') || TorrentRegistration.HasDeviceName('\\' + path) || path.Replace('/', '\\').Split('\\').Any(segment => segment.TrimEnd('.', ' ').Length == 0);
+        (path.Length > 1 && char.IsAsciiLetter(path[0]) && path[1] == ':') || TorrentRegistration.HasDeviceName('\\' + path)
+        || path.Replace('/', '\\').Split('\\').Any(segment => segment.TrimEnd('.', ' ').Length == 0);
+
+    // Where MonoTorrent puts a torrent saved in directory. A full path, because MonoTorrent makes it one: that drops a dot at the end of the name.
+    public static string FolderOnDisk(string directory, string name) => Path.GetFullPath(Path.Combine(directory, EscapeFolder(name)));
+
+    // The same for a file in that folder, or in directory itself for a single-file torrent.
+    public static string FileOnDisk(string folder, string path) => Path.GetFullPath(Path.Combine(folder, EscapeFile(path)));
+
+    // These replace characters the way MonoTorrent does; its own functions are internal.
+    private static string EscapeFolder(string path) => Escape(path, Path.GetInvalidPathChars(), c => $"{(int)c:x}");
+
+    // Only a backslash separates here: a slash is one more character that MonoTorrent replaces.
+    private static string EscapeFile(string path)
+    {
+        var start = path.LastIndexOf('\\') + 1;
+        return EscapeFolder(path[..start]) + Escape(path[start..], Path.GetInvalidFileNameChars(), c => $"_{(int)c:x}_");
+    }
+
+    private static string Escape(string text, char[] invalid, Func<char, string> replacement) =>
+        string.Concat(text.Select(c => invalid.Contains(c) ? replacement(c) : c.ToString()));
 
     // MonoTorrent decodes nested lists recursively with no limit, and a stack overflow cannot be caught: it would end the app.
     private static bool CanDecode(ReadOnlySpan<byte> data)
