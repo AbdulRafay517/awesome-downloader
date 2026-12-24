@@ -59,6 +59,10 @@ internal sealed record TorrentSource(string InfoHash, string Name, string? Magne
         var folders = paths.Select(p => p[..(p.LastIndexOf('\\') + 1)]);
         if (paths.Count > 1) folders = folders.Append(torrent.Name);
         if (folders.Any(f => f.IndexOfAny(NotInFolders) >= 0)) throw new InvalidOperationException(BadFolder);
+        // Windows drops one dot at the end of a folder inside the torrent, but nothing more: the folder it makes would have another name.
+        if (paths.SelectMany(p => p.Split('\\')[..^1]).Any(s => (s.EndsWith('.') ? s[..^1] : s) is [.., '.' or ' '])) throw new InvalidOperationException(BadFolder);
+        // Two files with one name on disk would overwrite each other for ever.
+        if (paths.Select(p => FileOnDisk(@"C:\", p)).Distinct(StringComparer.OrdinalIgnoreCase).Count() != paths.Count) throw new InvalidOperationException(UnsafePaths);
         return torrent;
     }
 

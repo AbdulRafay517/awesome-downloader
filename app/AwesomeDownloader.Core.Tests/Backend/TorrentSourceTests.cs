@@ -114,6 +114,7 @@ public sealed class TorrentSourceTests : IDisposable
     [InlineData(@"AUX\x.bin")]
     [InlineData("sub/prn /x.bin")]
     [InlineData("LPT\u00B2.txt")]
+    [InlineData(@"SUB\B.BIN")] // The other file is sub\b.bin, which is the same file on disk.
     public void UnsafeFilePathsAreRejected(string path)
     {
         var torrent = TorrentFixture.WithFilePath(TwoFiles(), path);
@@ -149,6 +150,9 @@ public sealed class TorrentSourceTests : IDisposable
     [InlineData("a\"b", "episode.mkv")]
     [InlineData("Show", @"Season: 01\episode.mkv")]
     [InlineData("Show", @"Season 01\Part?\episode.mkv")]
+    [InlineData("Show", @"Season 1 \episode.mkv")]
+    [InlineData("Show", @"Vol..\episode.mkv")]
+    [InlineData("Show", @"Vol. .\episode.mkv")]
     public void FolderNamesThatWindowsForbidsAreRejected(string name, string path)
     {
         var torrent = TorrentFixture.WithName(TorrentFixture.WithFilePath(TwoFiles(), path), name);

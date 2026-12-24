@@ -532,12 +532,13 @@ internal sealed partial class TorrentEngine : IAsyncDisposable
             }
             changed |= _unsaved;
             var isDue = ms - _lastCheckpoint >= CheckpointInterval.TotalMilliseconds && torrents.Exists(e => e.IsRunning);
-            if ((_unsaved || isDue) && _background.IsCompleted)
+            // First, so that a save that keeps failing cannot keep MonoTorrent open.
+            if (_background.IsCompleted && IsIdle) _background = Task.Run(ReleaseEngineAsync);
+            else if ((_unsaved || isDue) && _background.IsCompleted)
             {
                 if (isDue) _lastCheckpoint = ms;
                 _background = Task.Run(() => CheckpointAsync(isDue));
             }
-            else if (_background.IsCompleted && IsIdle) _background = Task.Run(ReleaseEngineAsync);
         }
         if (changed) RaiseChanged();
         foreach (var r in completed) RaiseCompleted(r);
