@@ -10,4 +10,8 @@ public static class ProgressPolicy
 
     public static bool ShouldCloseForCancelled(Download? d) =>
         d is null || string.Equals(d.Status, "cancelled", StringComparison.OrdinalIgnoreCase);
+
+    // A downloaded .torrent opens the add-torrent window instead of the completion dialog. A torrent of that name never does.
+    public static bool OpensAsTorrent(string? filename, bool exists, bool enabled, bool isFileDownload) =>
+        isFileDownload && enabled && exists && filename?.EndsWith(".torrent", StringComparison.OrdinalIgnoreCase) == true;
 }

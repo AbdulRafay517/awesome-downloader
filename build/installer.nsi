@@ -267,6 +267,15 @@ Section "Uninstall"
     !insertmacro AwesomeShellExecResult "runas" "$PLUGINSDIR\AwesomeBrowserSetup.exe" '/remove /owner=$\"$R0$\"' $0 $1
   ${EndIf}
   DeleteRegValue HKCU "${RUN_KEY}" "${PRODUCT_NAME}"
+  DeleteRegKey HKCU "Software\Classes\AwesomeDownloader.Torrent"
+  DeleteRegValue HKCU "Software\Classes\.torrent\OpenWithProgids" "AwesomeDownloader.Torrent"
+  ; Another torrent client may own magnet links. Our command starts with the quoted path of an exe in $INSTDIR.
+  ReadRegStr $R0 HKCU "Software\Classes\magnet\shell\open\command" ""
+  StrLen $R1 '"$INSTDIR\'
+  StrCpy $R0 $R0 $R1
+  ${If} $R0 == '"$INSTDIR\'
+    DeleteRegKey HKCU "Software\Classes\magnet"
+  ${EndIf}
   Delete "$SMPROGRAMS\${PRODUCT_NAME}.lnk"
   Delete "$DESKTOP\${PRODUCT_NAME}.lnk"
   SetOutPath $TEMP

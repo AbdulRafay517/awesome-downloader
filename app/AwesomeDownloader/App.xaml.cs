@@ -58,8 +58,8 @@ public partial class App : Application
         // Raised on a background thread when a second launch redirects here.
         AppInstance.GetCurrent().Activated += (_, activation) =>
         {
-            var args = ActivationArgs.From(activation);
-            Post(() => HandleActivation(args));
+            var (args, raw) = (ActivationArgs.From(activation), ActivationArgs.Raw(activation));
+            Post(() => HandleActivation(args, raw));
         };
     }
 
@@ -76,8 +76,9 @@ public partial class App : Application
             _main = CreateMain();
             _mainCreated.TrySetResult();
             if (_showWhenCreated) ShowMain();
-            HandleActivation(argv);
+            HandleActivation(argv, Environment.CommandLine);
             SyncStartup(Snapshot!.Settings.StartWithWindows);
+            SyncTorrentRegistration(Snapshot.TorrentSettings?.HandleLinks ?? false);
             await Backend.CallAsync("uiReady");
             _ = RunUpdateTimerAsync();
         }
@@ -156,8 +157,13 @@ public partial class App : Application
         if (_backendOptions?.Packaged == true) StartupRegistration.Sync(enabled, _backendOptions.AppExe);
     }
 
-    // Task 12 fills this in: registers the app for magnet links and .torrent files.
-    public void SyncTorrentRegistration(bool enabled) { }
+    // Magnet links and .torrent files; like the Run key, never from a development build.
+    public void SyncTorrentRegistration(bool enabled)
+    {
+        if (_backendOptions?.Packaged != true) return;
+        try { TorrentRegistration.Sync(enabled, _backendOptions.AppExe); }
+        catch (Exception e) { Log("Torrent link registration failed", e); }
+    }
 
     // main.cjs openIntegrationWindow.
     public void OpenIntegration()
@@ -217,9 +223,11 @@ public partial class App : Application
         }
     }
 
-    private void HandleActivation(IReadOnlyList<string> args)
+    private void HandleActivation(IReadOnlyList<string> args, string raw)
     {
-        if (ActivationArgs.Has(args, ActivationArgs.BrowserSetup)) OpenIntegration();
+        // First, so nothing inside a link can pass for another flag.
+        if (TorrentRegistration.SourceFrom(raw) is { } source) OpenAddTorrent(source);
+        else if (ActivationArgs.Has(args, ActivationArgs.BrowserSetup)) OpenIntegration();
         else if (ActivationArgs.ShowsMain(args)) ShowMain();
     }
 
@@ -268,13 +276,17 @@ public partial class App : Application
     private void OnCompleted(CompletedDownload done)
     {
         if (Snapshot?.Settings is not { } settings) return;
+        // By id, not by name: torrents complete here too, and one may itself be called something.torrent.
+        var opensTorrent = ProgressPolicy.OpensAsTorrent(done.Filename, File.Exists(done.Path), Snapshot.TorrentSettings?.OpenDownloadedTorrents == true,
+            Snapshot.Downloads.Any(d => d.Id == done.Id));
         if (_progress.TryGetValue(done.Id, out var progress))
         {
-            if (settings.HideCompletionDialog) progress.CloseNow();
+            if (settings.HideCompletionDialog || opensTorrent) progress.CloseNow();
             else progress.ShowComplete();
         }
         if (settings.NotifyOnComplete) Notifications.Show("Download complete", done.Filename ?? "");
-        if (settings.RevealOnComplete && done.Path is { } path)
+        if (opensTorrent) OpenAddTorrent(done.Path!);
+        else if (settings.RevealOnComplete && done.Path is { } path)
         {
             try { Shell.Reveal(path, Path.GetDirectoryName(path) ?? ""); }
             catch (Exception e) { Log("Reveal on complete failed", e); }

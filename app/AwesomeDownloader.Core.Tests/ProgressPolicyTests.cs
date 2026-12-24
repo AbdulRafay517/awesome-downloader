@@ -32,4 +32,15 @@ public class ProgressPolicyTests
         Assert.True(ProgressPolicy.ShouldCloseForCancelled(D("cancelled")));
         Assert.False(ProgressPolicy.ShouldCloseForCancelled(D("downloading")));
     }
+
+    [Theory]
+    [InlineData("a.torrent", true, true, true, true)]
+    [InlineData("A.TORRENT", true, true, true, true)]
+    [InlineData("a.torrent.zip", true, true, true, false)]
+    [InlineData(null, true, true, true, false)]
+    [InlineData("a.torrent", false, true, true, false)]
+    [InlineData("a.torrent", true, false, true, false)]
+    [InlineData("a.torrent", true, true, false, false)] // a torrent that is itself named *.torrent
+    public void OpensAsTorrent(string? filename, bool exists, bool enabled, bool isFileDownload, bool expected) =>
+        Assert.Equal(expected, ProgressPolicy.OpensAsTorrent(filename, exists, enabled, isFileDownload));
 }
