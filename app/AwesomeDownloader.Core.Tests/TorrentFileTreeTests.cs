@@ -109,4 +109,54 @@ public class TorrentFileTreeTests
         Assert.False(tree.IsChecked);
         Assert.Equal((7, 0L), (tree.Size, tree.SelectedSize));
     }
+
+    [Fact]
+    public void ChoosingAPriorityGivesTheFullListAndIsToldOnce()
+    {
+        var tree = TorrentFileTree.Build([new(0, @"d\a", 10, 0, "skip"), new(1, @"d\b", 10, 0, "normal"), new(2, "c", 10, 0, "high")]);
+        Assert.Equal((0, 1, 2), (At(tree, "d", "a").PriorityIndex, At(tree, "d", "b").PriorityIndex, At(tree, "c").PriorityIndex));
+        var chosen = 0;
+        tree.PriorityChosen += () => chosen++;
+        At(tree, "d", "b").PriorityIndex = 2;
+        Assert.Equal(["skip", "high", "high"], tree.Priorities());
+        At(tree, "c").PriorityIndex = 0;
+        Assert.Equal(["skip", "high", "skip"], tree.Priorities());
+        Assert.Equal(2, chosen);
+
+        // What a drop-down writes back without a choice of the user.
+        At(tree, "c").PriorityIndex = 0;
+        At(tree, "c").PriorityIndex = -1;
+        At(tree, "d").PriorityIndex = 1;
+        Assert.Equal(["skip", "high", "skip"], tree.Priorities());
+        Assert.Equal((2, -1, false, true), (chosen, At(tree, "d").PriorityIndex, At(tree, "d").IsFile, At(tree, "c").IsFile));
+    }
+
+    [Fact]
+    public void AnUpdateChangesProgressAndPrioritiesInPlace()
+    {
+        List<TorrentFileInfo> files = [new(0, @"d\a", 100, 25, "normal"), new(1, @"d\b", 100, 0, "normal"), new(2, "empty", 0, 0, "normal")];
+        var tree = TorrentFileTree.Build(files);
+        var (d, a, b) = (At(tree, "d"), At(tree, "d", "a"), At(tree, "d", "b"));
+        Assert.Equal(("12.5%", "25.0%", "0.0%", "100.0%"), (d.ProgressLabel, a.ProgressLabel, b.ProgressLabel, At(tree, "empty").ProgressLabel));
+        var chosen = 0;
+        tree.PriorityChosen += () => chosen++;
+        List<string> told = [];
+        foreach (var node in new[] { d, a, b }) node.PropertyChanged += (_, e) => told.Add(node.Name + "." + e.PropertyName);
+
+        tree.Update([files[0] with { Downloaded = 50 }, files[1] with { Priority = "high" }, files[2]], withPriorities: true);
+        Assert.Equal(("25.0%", "50.0%", 2), (d.ProgressLabel, a.ProgressLabel, b.PriorityIndex));
+        Assert.Equal(["a.ProgressLabel", "b.PriorityIndex", "d.ProgressLabel"], told.Order(StringComparer.Ordinal));
+        Assert.Equal(0, chosen);
+    }
+
+    [Fact]
+    public void AnUpdateFromBeforeAChoiceLeavesTheChoiceAlone()
+    {
+        List<TorrentFileInfo> files = [new(0, "a", 100, 0, "normal"), new(1, "b", 100, 0, "normal")];
+        var tree = TorrentFileTree.Build(files);
+        At(tree, "a").PriorityIndex = 0;
+        tree.Update([files[0] with { Downloaded = 10 }, files[1]], withPriorities: false);
+        Assert.Equal(["skip", "normal"], tree.Priorities());
+        Assert.Equal("10.0%", At(tree, "a").ProgressLabel);
+    }
 }

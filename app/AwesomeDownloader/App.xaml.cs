@@ -316,7 +316,7 @@ public partial class App : Application
 
     // Every dialog in the app goes through this gate: WinUI allows only one open ContentDialog per XamlRoot.
     // ponytail: one global gate, so a progress window's dialog waits while another window's is open.
-    internal async Task<ContentDialogResult> ShowDialogAsync(string? title, string message, string close, string? primary = null,
+    internal async Task<ContentDialogResult> ShowDialogAsync(string? title, object content, string close, string? primary = null,
         string? secondary = null, Window? owner = null, ContentDialogButton? defaultButton = null)
     {
         if (owner is null)
@@ -348,7 +348,7 @@ public partial class App : Application
             }
             dialog = new ContentDialog
             {
-                Title = title, Content = message, CloseButtonText = close, PrimaryButtonText = primary ?? "", SecondaryButtonText = secondary ?? "",
+                Title = title, Content = content, CloseButtonText = close, PrimaryButtonText = primary ?? "", SecondaryButtonText = secondary ?? "",
                 DefaultButton = defaultButton ?? (primary is null ? ContentDialogButton.Close : ContentDialogButton.Primary), XamlRoot = root.XamlRoot,
             };
             return await dialog.ShowAsync();

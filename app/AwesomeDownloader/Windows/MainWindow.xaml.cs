@@ -21,6 +21,7 @@ public sealed partial class MainWindow : Window
 {
     private readonly HashSet<string> _pending = [];
     private readonly DispatcherQueueTimer _toastTimer;
+    private readonly TorrentDetailsPane _details;
     private string _filter = "all", _search = "", _sort = "createdAt";
     private string? _category, _selectWhenListed;
     private TreeViewNode? _viewNode;
@@ -41,6 +42,10 @@ public sealed partial class MainWindow : Window
         _toastTimer = DispatcherQueue.CreateTimer();
         _toastTimer.IsRepeating = false;
         _toastTimer.Tick += (_, _) => Toast.IsOpen = false;
+        DetailsHost.Children.Add(_details = new TorrentDetailsPane(Guard));
+        PrimaryChanged += _details.Show;
+        AppWindow.Changed += (sender, e) => { if (e.DidVisibilityChange) _details.SetWindowVisible(sender.IsVisible); };
+        Closed += (_, _) => _details.SetWindowVisible(false);
         Tree.SelectedNode = _viewNode = AllNode;
         App.Current.SnapshotChanged += (_, _) => Render();
         Render();
@@ -260,6 +265,10 @@ public sealed partial class MainWindow : Window
     // ponytail: the width lasts until the app exits (closing only hides this window); add a setting if it must survive a restart.
     private void ResizeSidebar(double change) =>
         SidebarColumn.Width = new GridLength(Math.Clamp(SidebarColumn.ActualWidth + change, SidebarColumn.MinWidth, SidebarColumn.MaxWidth));
+
+    // The details pane shrinks before the list goes below its minimum; by itself an Auto row would push the find bar out of the window.
+    private void OnBodySizeChanged(object sender, SizeChangedEventArgs e) =>
+        _details.MaxHeight = Math.Max(0, Body.ActualHeight - Body.BorderThickness.Top - Body.BorderThickness.Bottom - FindBar.ActualHeight - ListRow.MinHeight);
 
     private void OnSelectionChanged(object sender, SelectionChangedEventArgs e)
     {

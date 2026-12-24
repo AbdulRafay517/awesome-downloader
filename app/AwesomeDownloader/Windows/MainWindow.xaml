@@ -98,7 +98,7 @@
             <AppBarButton x:Name="IntegrationButton" Label="Browser Integration" Icon="World" Click="OnIntegration" />
         </StackPanel>
 
-        <Grid Grid.Row="2" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,1">
+        <Grid x:Name="Body" Grid.Row="2" SizeChanged="OnBodySizeChanged" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,1">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition x:Name="SidebarColumn" Width="150" MinWidth="100" MaxWidth="360" />
                 <ColumnDefinition Width="*" />
@@ -137,7 +137,7 @@
 
             <Grid Grid.Column="1">
                 <Grid.RowDefinitions>
-                    <RowDefinition Height="*" MinHeight="120" />
+                    <RowDefinition x:Name="ListRow" Height="*" MinHeight="120" />
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
@@ -215,7 +215,7 @@
                     <Run x:Name="EmptyMessage" Text="No downloads to display." /><LineBreak /><Run Text="Click Add URL to start a download." />
                 </TextBlock>
                 <Grid x:Name="DetailsHost" Grid.Row="1" />
-                <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="6" Padding="6,4">
+                <StackPanel x:Name="FindBar" Grid.Row="2" Orientation="Horizontal" Spacing="6" Padding="6,4">
                     <TextBlock Text="Find:" VerticalAlignment="Center" />
                     <AutoSuggestBox x:Name="Search" Width="220" PlaceholderText="File name or URL" TextChanged="OnSearchChanged" />
                     <Button x:Name="OpenButton" Content="Open" Click="OnOpen" IsEnabled="False" />
