@@ -87,7 +87,7 @@ public sealed record TorrentSettings(
 | --- | --- | --- |
 | `torrentInspect` | `{ source }` (magnet link or absolute `.torrent` path) or `{ token }` to poll | `TorrentInspection` |
 | `torrentAdd` | `{ token, directory, category?, priorities?: string[], sequential?: bool, scheduledAt?: string, queueOnly?: bool }` | the id (equal to the token) |
-| `torrentAction` | `{ id, action, ... }` with `action` one of `resume`, `pause`, `remove` (`deleteData: bool`), `recheck`, `move` (`directory`), `sequential` (`enabled: bool`), `priorities` (`priorities: string[]`), `addTracker` (`url`), `removeTracker` (`url`), `editTracker` (`url`, `newUrl`) | nothing |
+| `torrentAction` | `{ id, action, ... }` with `action` one of `resume`, `pause`, `discard` (unconfirmed inspections only), `remove` (`deleteData: bool`), `recheck`, `move` (`directory`), `sequential` (`enabled: bool`), `priorities` (`priorities: string[]`), `addTracker` (`url`), `removeTracker` (`url`), `editTracker` (`url`, `newUrl`) | nothing |
 | `torrentDetails` | `{ id }` | `TorrentDetails` |
 | `torrentSettings` | a patch object | `TorrentSettings` |
 
@@ -557,7 +557,7 @@ public void UnsafeFilePathsAreRejected(string path)
   - **Start at** date and time, as in `AddWindow`;
   - buttons **Start**, **Download later**, **Cancel**.
 - [ ] **Step 2: Magnet links.** While `Ready` is false the tree area shows "Retrieving file list…" with a progress ring, Start and Download later are disabled, and the window polls `torrentInspect {token}` every second.
-- [ ] **Step 3: Confirm and cancel.** Start and Download later call `torrentAdd` with the directory, category, priorities (`skip` for unchecked files, `normal` otherwise), sequential flag, schedule and `queueOnly`. Start is disabled while no file is checked. Cancel, the title-bar close button and app quit all send `torrentAction {id: token, action: "remove", deleteData: true}`. After a successful add the main window selects the new row.
+- [ ] **Step 3: Confirm and cancel.** Start and Download later call `torrentAdd` with the directory, category, priorities (`skip` for unchecked files, `normal` otherwise), sequential flag, schedule and `queueOnly`. Start is disabled while no file is checked. Cancel, the title-bar close button and app quit all send `torrentAction {id: token, action: "discard"}`. `discard` drops only an unconfirmed inspection, does nothing for a confirmed torrent, and never deletes data. (Changed during execution: the original `remove` with `deleteData: true` could delete a user's files in a race.) After a successful add the main window selects the new row.
 - [ ] **Step 4: Add box.** `AddWindow.SubmitAsync` splits the validated addresses: HTTP ones go to `add` exactly as today; each magnet link opens `App.Current.OpenAddTorrent`. A custom file name with any magnet link present throws "A custom file name cannot be used with a magnet link." Add a button **Open torrent file…** beside Paste, with a file picker filtered to `.torrent`, that opens the add-torrent window and closes the Add window.
 - [ ] **Step 5: Build,** as in Task 8 Step 5.
 - [ ] **Step 6: Check by hand.** Create a torrent with the Task 0 method, then:
